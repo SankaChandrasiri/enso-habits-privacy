@@ -1159,6 +1159,7 @@ function viewDetail(id) {
   if (h.graduatedDay == null) {
     if (S.ready(h)) html += `<p class="small" style="color:var(--warn);font-weight:600">Your last three strength checks were strong. This habit may be running on its own.</p>`;
     html += `<button class="btn outline block" data-act="grad" data-id="${h.id}">Graduate this habit</button>`;
+    html += `<button class="btn outline block" data-act="hreset" data-id="${h.id}" style="color:var(--danger)">↺ Reset this habit</button>`;
   }
   return html + `</main></div>`;
 }
@@ -1499,6 +1500,7 @@ document.addEventListener("click", e => {
       ui.draft = JSON.parse(JSON.stringify(habit(id))); ui.step = a === "fix" ? +el.dataset.s : 0; ui.isNew = false; push({ r: "edit" }); break;
     }
     case "del": { const h = habit(id); openModal({ title: `Delete ${h.name}?`, body: `<p class="muted">Its whole history will be removed. Graduating keeps the history instead.</p>`, ok: "Delete", danger: true, run: () => { data.habits = data.habits.filter(x => x.id !== h.id); tomb([h.id]); save(); ui.stack = []; } }); break; }
+    case "hreset": { const h = habit(id); openModal({ title: `Reset ${h.name}?`, danger: true, body: `<p class="muted">The journey starts again today: the tree goes back to a seed, and the ticked days, streak and strength checks are cleared. The habit, its steps and its reminders stay. This can't be undone.</p>`, ok: "Reset", run: () => { h.log = {}; h.subLog = {}; h.strength = []; h.createdDay = t; save(); } }); break; }
     case "grad": { const h = habit(id); openModal({ title: `Graduate ${h.name}?`, cancel: "Not yet", body: `<p class="muted">It moves to your Hall of Mastery and reminders stop, freeing a slot for a new habit. You can bring it back any time.</p>`, ok: "Graduate", run: () => { h.graduatedDay = t; save(); ui.stack = []; ui.tab = "way"; setTimeout(() => celebrate("Graduated", h.name, "This habit now runs on its own. It lives in your Hall of Mastery."), 50); } }); break; }
     case "restore": { const h = habit(id); h.graduatedDay = null; save(); render(); toast(`${h.name} is back on your Today list.`); break; }
     case "day": { const h = habit(id), d = +el.dataset.d, l = S.level(h, d); setLog(h, d, l === 0 ? 1 : l === 1 && h.fullVersion ? 2 : 0); render(); break; }
