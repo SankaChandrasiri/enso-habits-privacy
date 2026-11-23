@@ -773,6 +773,8 @@ async function syncInit() {
   let cfg = null;
   try { const r = await fetch("firebase-config.json", { cache: "no-store" }); if (r.ok) cfg = await r.json(); } catch {}
   if (!cfg || !cfg.apiKey || !cfg.projectId || !cfg.appId) return;
+  SYNC.apple = cfg.appleSignIn === true;
+  delete cfg.appleSignIn;
   try {
     const base = "https://www.gstatic.com/firebasejs/13.2.0/";
     const [App, A, F] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-auth.js"), import(base + "firebase-firestore.js")]);
@@ -812,9 +814,12 @@ function syncUpload(now) {
     catch (e) { setSync("Couldn't save to the cloud: " + e.message); }
   }, now ? 0 : 1500);
 }
-async function syncSignIn() {
-  try { await SYNC.fb.A.signInWithPopup(SYNC.fb.auth, new SYNC.fb.A.GoogleAuthProvider()); }
-  catch (e) { if (e && e.code !== "auth/popup-closed-by-user") toast("Google sign-in didn't work: " + (e.message || e)); }
+async function syncSignIn(apple) {
+  // Apple needs a Services ID set up in Firebase (README → Sign in with Apple); "appleSignIn": true in firebase-config.json shows its button.
+  const provider = apple ? new SYNC.fb.A.OAuthProvider("apple.com") : new SYNC.fb.A.GoogleAuthProvider();
+  if (apple) { provider.addScope("email"); provider.addScope("name"); }
+  try { await SYNC.fb.A.signInWithPopup(SYNC.fb.auth, provider); }
+  catch (e) { if (e && e.code !== "auth/popup-closed-by-user") toast((apple ? "Apple" : "Google") + " sign-in didn't work: " + (e.message || e)); }
 }
 function syncSignOut() { syncStop(); if (SYNC.fb) SYNC.fb.A.signOut(SYNC.fb.auth); SYNC.user = null; }
 
@@ -1303,7 +1308,7 @@ function viewProfile() {
       <div class="toggle"><div class="grow">Vibrate on check-in (phones that allow it)</div><button class="switch${s.haptics ? " on" : ""}" data-act="tog" data-k="haptics" role="switch" aria-checked="${s.haptics}" aria-label="Vibrate on check-in"></button></div></div>
     ${SYNC.on ? `<div class="card stack" style="gap:10px"><div class="eyebrow" style="color:var(--primary)">Sync with the Android app</div>
       ${SYNC.user ? `<div><b>${esc(SYNC.user.email || "Signed in")}</b></div><div class="small muted" id="sync-st">${esc(SYNC.status)}</div><div><button class="btn outline" data-act="sync-out">Sign out of sync</button></div>`
-        : `<div class="small muted">Sign in with the same Google account you use in the Android app to see the same habits on both. The first time, habits from both are combined.</div><div><button class="btn" data-act="sync-in">Sign in with Google to sync</button></div>`}</div>` : ""}
+        : `<div class="small muted">Sign in the same way you do in the phone app (Google${SYNC.apple ? " or Apple" : ""}) to see the same habits on both. The first time, habits from both are combined.</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="sync-in">Sign in with Google</button>${SYNC.apple ? `<button class="btn" style="background:#000;color:#fff" data-act="sync-apple">Sign in with Apple</button>` : ""}</div>`}</div>` : ""}
     <div class="card stack" style="gap:10px"><div class="eyebrow" style="color:var(--primary)">Daily planning</div>
       <div class="field"><span>Focus session length</span><div class="chips">${PCFG.focus.map(m => `<button class="pick${s.focusMinutes === m ? " on" : ""}" data-act="set" data-k="focusMinutes" data-v="${m}">${m} min</button>`).join("")}</div></div>
       <div class="field"><span>Break after a session</span><div class="chips">${PCFG.breaks.map(m => `<button class="pick${s.breakMinutes === m ? " on" : ""}" data-act="set" data-k="breakMinutes" data-v="${m}">${m} min</button>`).join("")}</div></div>
@@ -1475,7 +1480,8 @@ document.addEventListener("click", e => {
     case "tpl": { const tp = CFG.templates[+el.dataset.i]; Object.assign(ui.draft, { name: tp[0], icon: tp[1], identity: tp[2], anchor: tp[3], tinyVersion: tp[4], fullVersion: tp[5], subtasks: tp[6].map(x => ({ id: uid(), title: x })) }); ui.err = ""; render(); break; }
     case "wday": { const i = +el.dataset.i, cur = ui.draft.days.length ? ui.draft.days.slice() : [0, 1, 2, 3, 4, 5, 6]; const nx = (cur.includes(i) ? cur.filter(x => x !== i) : cur.concat(i)).sort(); if (nx.length) ui.draft.days = nx.length === 7 ? [] : nx; render(); break; }
     case "push": if (el.dataset.r === "plan") ui.win = null; push({ r: el.dataset.r }); break;
-    case "sync-in": syncSignIn(); break;
+    case "sync-in": syncSignIn(false); break;
+    case "sync-apple": syncSignIn(true); break;
     case "sync-out": syncSignOut(); render(); toast("Sync is off. Your habits stay in this browser."); break;
     case "journey": ui.draft.goalDays = +el.dataset.v; render(); break;
     case "pw": ui.draft.perWeek = +el.dataset.v; if (ui.draft.perWeek) ui.draft.days = []; render(); break;
