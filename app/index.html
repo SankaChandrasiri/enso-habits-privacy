@@ -726,12 +726,18 @@ function normalize(o) {
   const wins = (o && Array.isArray(o.wins) ? o.wins : []).filter(w => w && w.text).map(w => ({ day: +w.day, text: String(w.text), sample: !!w.sample }));
   const f = o && o.focus, focus = f && f.taskId ? { taskId: String(f.taskId), startMillis: +f.startMillis || 0, minutes: num(f.minutes, 25, 1, 180) } : null;
   const deleted = (o && Array.isArray(o.deleted) ? o.deleted : []).map(String);
-  return { habits, settings: st, reviews: Array.isArray(o && o.reviews) ? o.reviews : [], tasks, wins, focus, deleted };
+  const counts = m => { const r = {}; for (const k in (m || {})) { const v = +m[k]; if (v > 0) r[+k] = v; } return r; };
+  const badHabits = (o && Array.isArray(o.badHabits) ? o.badHabits : []).filter(b => b && b.name).map(b => ({
+    id: String(b.id || uid()), name: String(b.name), colorIndex: num(b.colorIndex, 0, 0, 99), createdDay: num(b.createdDay, todayEpoch(), 0, 1e6),
+    quit: b.quit !== false, baseline: num(b.baseline, 5, 1, 999), goal: b.quit !== false ? 0 : num(b.goal, 0, 0, 999),
+    trigger: String(b.trigger || ""), replacement: String(b.replacement || ""), friction: String(b.friction || ""), why: String(b.why || ""),
+    slips: counts(b.slips), resisted: counts(b.resisted) }));
+  return { habits, settings: st, reviews: Array.isArray(o && o.reviews) ? o.reviews : [], tasks, wins, focus, deleted, badHabits };
 }
 function toExport(d) {
   const clean = x => { const c = Object.assign({}, x); delete c.sample; return c; };
   return { format: "enso-habits", version: 1, settings: d.settings, reviews: d.reviews,
-    tasks: d.tasks.map(clean), wins: d.wins.map(clean), focus: d.focus || undefined, deleted: d.deleted || [],
+    tasks: d.tasks.map(clean), wins: d.wins.map(clean), focus: d.focus || undefined, deleted: d.deleted || [], badHabits: d.badHabits || [],
     habits: d.habits.map(h => { const c = Object.assign({}, h); delete c.sample; if (c.graduatedDay == null) delete c.graduatedDay; return c; }) };
 }
 
@@ -820,16 +826,23 @@ function mergeData(local, cloud) {
     const a = pref[k].find(x => x.id === id), b = other[k].find(x => x.id === id);
     return a && b ? fn(a, b) : (a || b);
   });
+  pref.badHabits = pref.badHabits || []; other.badHabits = other.badHabits || [];
   const habits = byId("habits", (a, b) => {
-    const c = Object.assign({}, a, { log: {}, subLog: {} });
-    for (const k of uniq(Object.keys(a.log).concat(Object.keys(b.log)))) { const v = Math.max(+a.log[k] || 0, +b.log[k] || 0); if (v > 0) c.log[k] = v; }
-    for (const k of uniq(Object.keys(a.subLog).concat(Object.keys(b.subLog)))) c.subLog[k] = uniq((a.subLog[k] || []).concat(b.subLog[k] || []));
-    c.strength = a.strength.concat(b.strength.filter(e => !a.strength.some(x => x.day === e.day))).sort((x, y) => x.day - y.day);
+    // A reset on one side moves the start day forward; history before it is gone on purpose.
+    const start = Math.max(a.createdDay, b.createdDay), reset = a.createdDay !== b.createdDay, keep = k => !reset || +k >= start;
+    const c = Object.assign({}, a, { log: {}, subLog: {}, createdDay: start });
+    for (const k of uniq(Object.keys(a.log).concat(Object.keys(b.log)))) { const v = Math.max(+a.log[k] || 0, +b.log[k] || 0); if (v > 0 && keep(k)) c.log[k] = v; }
+    for (const k of uniq(Object.keys(a.subLog).concat(Object.keys(b.subLog)))) if (keep(k)) c.subLog[k] = uniq((a.subLog[k] || []).concat(b.subLog[k] || []));
+    c.strength = a.strength.concat(b.strength.filter(e => !a.strength.some(x => x.day === e.day))).filter(e => keep(e.day)).sort((x, y) => x.day - y.day);
     return c;
+  });
+  const badHabits = byId("badHabits", (a, b) => {
+    const start = Math.max(a.createdDay, b.createdDay), both = (x, y) => { const r = {}; for (const k of uniq(Object.keys(x).concat(Object.keys(y)))) { const v = Math.max(+x[k] || 0, +y[k] || 0); if (v > 0 && +k >= start) r[k] = v; } return r; };
+    return Object.assign({}, a, { createdDay: start, slips: both(a.slips, b.slips), resisted: both(a.resisted, b.resisted) });
   });
   const tasks = byId("tasks", (a, b) => Object.assign({}, a, { actual: Math.max(a.actual, b.actual) }));
   const byDay = k => pref[k].concat(other[k].filter(w => !pref[k].some(x => x.day === w.day))).sort((x, y) => y.day - x.day);
-  return { habits, settings: Object.assign({}, pref.settings), reviews: byDay("reviews"), tasks, wins: byDay("wins"), focus: pref.focus || null, deleted };
+  return { habits, settings: Object.assign({}, pref.settings), reviews: byDay("reviews"), tasks, wins: byDay("wins"), focus: pref.focus || null, deleted, badHabits };
 }
 
 async function connect() {
@@ -928,6 +941,33 @@ function rateBars(vals, labels, col, hi) {
 /* ===================== Screens ===================== */
 function greeting() { const h = new Date().getHours(); const p = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; const n = displayName().split(" ")[0]; return n ? `${p}, ${esc(n)}` : p; }
 
+/* ---------- Habits being broken (same rules as the phone app's BadStats) ---------- */
+const BS = {
+  weeks: 6,
+  limit: (b, d) => b.quit ? 0 : Math.max(b.goal, b.baseline - Math.ceil((b.baseline - b.goal) * (Math.floor(Math.max(0, d - b.createdDay) / 7) + 1) / 6)),
+  count: (b, d) => +b.slips[d] || 0,
+  streak: (b, t) => { let n = 0; for (let d = t; d >= b.createdDay && BS.count(b, d) <= BS.limit(b, d); d--) n++; return n; },
+};
+function badCard(b, day) {
+  const n = BS.count(b, day), lim = BS.limit(b, day), over = n > lim, st = BS.streak(b, todayEpoch()), col = CFG.colors[b.colorIndex % CFG.colors.length];
+  const line = b.quit ? (n === 0 ? (st > 1 ? `${st} days free` : "Free so far today") : "A slip, not a failure. Tomorrow is a fresh day.")
+    : over ? `Over today's limit of ${lim}. That's okay; keep counting.` : `Today's limit: ${lim}${st > 1 ? ` · ${st} days on track` : ""}`;
+  return `<div class="card stack" style="gap:10px"><div class="row" style="gap:12px"><div class="grow"><b>⊘ ${esc(b.name)}</b><div class="small" style="color:${over ? "var(--danger)" : "var(--muted, inherit)"}">${line}</div></div>
+    ${n > 0 ? `<button class="btn text" data-act="bad-slip" data-id="${b.id}" data-n="-1" aria-label="One less">−</button>` : ""}<b style="font-size:1.4em;color:${over ? "var(--danger)" : col}">${b.quit ? n : `${n}/${lim}`}</b></div>
+    ${b.replacement ? `<div class="small muted">When the urge comes: ${esc(b.replacement)}</div>` : ""}
+    <div class="row" style="gap:8px"><button class="btn tonal grow" data-act="bad-resist" data-id="${b.id}">I rode out an urge${+b.resisted[day] ? ` (${b.resisted[day]})` : ""}</button>
+    <button class="btn outline" data-act="bad-slip" data-id="${b.id}" data-n="1">${b.quit ? "It happened" : "Log one"}</button>
+    <button class="btn text" data-act="bad-del" data-id="${b.id}" aria-label="Delete">✕</button></div></div>`;
+}
+function badForm() {
+  return `<label class="small">The habit I want to break<input id="bh-name" class="input" style="width:100%" placeholder="e.g. Phone scrolling in bed"></label>
+    <label class="small">My aim<select id="bh-quit" class="input" style="width:100%"><option value="1">Quit completely</option><option value="0">Cut down step by step</option></select></label>
+    <label class="small">Times a day now<input id="bh-base" type="number" min="1" value="5" class="input" style="width:100%"></label>
+    <label class="small">Goal a day (when cutting down)<input id="bh-goal" type="number" min="0" value="1" class="input" style="width:100%"></label>
+    <label class="small">What I'll do instead when the urge comes<input id="bh-rep" class="input" style="width:100%" placeholder="e.g. Take 5 slow breaths"></label>
+    <p class="small muted">Cutting down lowers the daily limit a little every week for 6 weeks. Add the trigger and other details in the phone app.</p>`;
+}
+
 function viewToday() {
   const t = todayEpoch(), d = new Date();
   const mon = mondayOf(t);
@@ -957,6 +997,9 @@ function viewToday() {
   if (S.reviewDue(data, t)) html += `<button class="card soft" data-act="push" data-r="review"><b>Weekly review is ready</b><div class="muted small">Two minutes to see what worked and adjust a cue or size.</div></button>`;
   if (!active.length) html += `<div class="empty">${enso(124, true)}<h2>Start with one tiny habit</h2><p class="muted" style="max-width:32ch">Pick something you already do every day, then attach a two-minute action to it. Add steps if it's a routine.</p><button class="btn" data-act="new" style="margin-top:8px">Create my first habit</button></div>`;
   for (const h of active) html += habitCard(h, day, isToday);
+  const bads = data.badHabits || [];
+  html += bads.length ? `<div class="row" style="padding:6px 4px 0"><b class="grow">Breaking</b><button class="btn text" data-act="bad-new">Add</button></div>` + bads.map(b => badCard(b, day)).join("")
+    : `<button class="card soft" data-act="bad-new"><b>⊘ Break a bad habit</b><div class="muted small">Quit it or cut it down step by step, with a plan for the urges.</div></button>`;
   html += `<div class="sync" id="sync">${esc(store.status || (store.mode === "local" ? "Saved in this browser" : ""))}</div></main>`;
   if (active.length) html += `<button class="fab" data-act="new">${I.plus}New habit</button>`;
   return html;
@@ -1500,6 +1543,19 @@ document.addEventListener("click", e => {
       ui.draft = JSON.parse(JSON.stringify(habit(id))); ui.step = a === "fix" ? +el.dataset.s : 0; ui.isNew = false; push({ r: "edit" }); break;
     }
     case "del": { const h = habit(id); openModal({ title: `Delete ${h.name}?`, body: `<p class="muted">Its whole history will be removed. Graduating keeps the history instead.</p>`, ok: "Delete", danger: true, run: () => { data.habits = data.habits.filter(x => x.id !== h.id); tomb([h.id]); save(); ui.stack = []; } }); break; }
+    case "bad-new": openModal({ title: "Break a habit", ok: "Save", body: badForm(), run: () => {
+      const v = idq => (document.getElementById(idq) || {}).value || "", name = v("bh-name").trim(); if (!name) return;
+      const quit = v("bh-quit") === "1", base = Math.max(1, Math.round(+v("bh-base") || 1));
+      data.badHabits = (data.badHabits || []).concat([{ id: uid(), name, colorIndex: (data.habits.length + (data.badHabits || []).length + 3) % CFG.colors.length, createdDay: t,
+        quit, baseline: base, goal: quit ? 0 : Math.min(base, Math.max(0, Math.round(+v("bh-goal") || 0))), trigger: "", replacement: v("bh-rep").trim(), friction: "", why: "", slips: {}, resisted: {} }]);
+      save(); } }); break;
+    case "bad-slip": { const b = (data.badHabits || []).find(x => x.id === id); if (!b) break; const d = selDay(), n = Math.max(0, BS.count(b, d) + +el.dataset.n);
+      if (n) b.slips[d] = n; else delete b.slips[d]; save(); render(); if (+el.dataset.n > 0) toast("Logged. Noticing it is how breaking it starts."); break; }
+    case "bad-resist": { const b = (data.badHabits || []).find(x => x.id === id); if (!b) break; const d = selDay(); b.resisted[d] = (+b.resisted[d] || 0) + 1; save(); render();
+      toast("Nice. Every urge you ride out makes the next one weaker."); break; }
+    case "bad-del": { const b = (data.badHabits || []).find(x => x.id === id); if (!b) break;
+      openModal({ title: `Delete ${b.name}?`, danger: true, body: `<p class="muted">Its plan and history will be removed.</p>`, ok: "Delete", run: () => {
+        data.badHabits = data.badHabits.filter(x => x.id !== id); data.deleted = (data.deleted || []).concat([id]).slice(-1000); save(); } }); break; }
     case "hreset": { const h = habit(id); openModal({ title: `Reset ${h.name}?`, danger: true, body: `<p class="muted">The journey starts again today: the tree goes back to a seed, and the ticked days, streak and strength checks are cleared. The habit, its steps and its reminders stay. This can't be undone.</p>`, ok: "Reset", run: () => { h.log = {}; h.subLog = {}; h.strength = []; h.createdDay = t; save(); } }); break; }
     case "grad": { const h = habit(id); openModal({ title: `Graduate ${h.name}?`, cancel: "Not yet", body: `<p class="muted">It moves to your Hall of Mastery and reminders stop, freeing a slot for a new habit. You can bring it back any time.</p>`, ok: "Graduate", run: () => { h.graduatedDay = t; save(); ui.stack = []; ui.tab = "way"; setTimeout(() => celebrate("Graduated", h.name, "This habit now runs on its own. It lives in your Hall of Mastery."), 50); } }); break; }
     case "restore": { const h = habit(id); h.graduatedDay = null; save(); render(); toast(`${h.name} is back on your Today list.`); break; }
