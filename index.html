@@ -1,29 +1,61 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ensō Habits – Privacy Policy</title><style>body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:720px;margin:0 auto;padding:32px 20px 64px;color:#161A30;background:#fff}h1{font-size:28px}h2{font-size:19px;margin-top:32px}code{background:#EEEFF6;padding:1px 5px;border-radius:4px}</style></head><body>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ensō Habits – Privacy Policy</title><style>body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:720px;margin:0 auto;padding:32px 20px 64px;color:#161A30;background:#fff}h1{font-size:28px}h2{font-size:19px;margin-top:32px}code{background:#EEEFF6;padding:1px 5px;border-radius:4px}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #DDE0EC;padding:6px 10px;text-align:left;vertical-align:top}th{background:#F4F5FA}@media (prefers-color-scheme:dark){body{background:#12131A;color:#E6E7F0}code{background:#262838}td,th{border-color:#33364A}th{background:#1D1F2B}a{color:#9DB4FF}}</style></head><body>
 <h1>Ensō Habits – Privacy Policy</h1>
-<p><em>Last updated: 11 November 2026</em></p>
-<p>Ensō Habits is developed by Sanka Chandrasiri.</p>
+<p><em>Last updated: 1 December 2026</em></p>
+<p>Ensō Habits (on Android, iPhone and the web) is developed by Sanka Chandrasiri. This policy explains what the app stores, where it is kept, and how you can delete it.</p>
+
+<h2 id="summary">In short</h2>
+<ul>
+<li>You can use the app without an account; then everything stays on your device.</li>
+<li>If you choose to sign in with Google or Apple, a private copy of your habits is kept online in Google Firebase so it can sync between your phone, other phones and the web app.</li>
+<li>No ads, no analytics, no tracking, and nothing is sold or shared with anyone.</li>
+<li>You can delete everything yourself, any time, from Profile.</li>
+</ul>
+
 <h2 id="what-the-app-stores">What the app stores</h2>
-<p>The habits you create (including their steps), the days you mark as done, your weekly strength checks, your weekly reviews and your settings. This data is stored only on your phone, in the app&#x27;s private storage, in a separate file for each account that uses the app.</p>
-<h2 id="signing-in">Signing in</h2>
-<p>You can sign in with Google or continue without an account. If you sign in with Google, the app reads your name and email address from Google through Android&#x27;s Credential Manager. They are used only on your phone, to show who is signed in and to keep each person&#x27;s habits separate. They are never sent to the developer or to any server.</p>
-<h2 id="what-the-developer-collects">What the developer collects</h2>
-<p>Nothing. The app has no analytics, no advertising and no server of its own. The developer never receives your habits, your name or your email address.</p>
+<p>What you enter in the app: your habits and their steps, the days you mark as done, habits you are breaking (how often they happened and the urges you rode out), your day plans and tasks, focus sessions, weekly reviews and strength checks, your first name if you enter one, and your settings.</p>
+
+<h2 id="where">Where it is stored</h2>
+<table>
+<tr><th>How you use the app</th><th>Where your data is kept</th></tr>
+<tr><td>“Continue on this device” (no account)</td><td>Only on your device, in the app’s private storage. It is never sent to the developer or to any server.</td></tr>
+<tr><td>Signed in with Google or Apple</td><td>On your device <strong>and</strong> in one private document in Google Firebase (Cloud Firestore), which only your signed-in account can read or change. It is sent over an encrypted connection (HTTPS).</td></tr>
+<tr><td>Web app</td><td>In your browser’s storage; when you sign in, in the same private Firebase document.</td></tr>
+</table>
+
+<h2 id="signing-in">Signing in with Google or Apple</h2>
+<p>Signing in is optional. If you sign in, Google or Apple confirms who you are and shares your name and email address with the app (with Apple you may choose to hide your email; Apple then gives a private relay address). Google Firebase Authentication creates an account ID for you. The app uses your name and email only to show who is signed in, and the account ID only to find your own private copy. The developer does not use them for anything else.</p>
+<p>Google Firebase is operated by Google LLC and processes this data on the developer’s behalf to provide sign-in and sync. See <a href="https://firebase.google.com/support/privacy">Firebase’s privacy information</a>.</p>
+
+<h2 id="what-the-developer-collects">What the developer does not do</h2>
+<p>The app has no advertising, no analytics and no tracking. Your data is not sold, not shared with third parties, and not used for marketing or to build profiles. The developer does not look at the contents of synced copies.</p>
+
 <h2 id="backups">Backups</h2>
-<p>If Android backup is turned on in your phone settings, Android may include the app&#x27;s data in your personal Google backup. That backup is managed by Google under your Google account, not by the developer. You can also export a backup file yourself from Profile; that file goes wherever you choose to save it.</p>
-<h2 id="notifications">Notifications</h2>
-<p>If you turn on a habit reminder or the daily check-in reminder, the app asks for permission to show notifications. Reminders are scheduled on the phone itself.</p>
-<h2 id="app-lock">App lock</h2>
-<p>If you turn on app lock, Android&#x27;s own unlock screen checks your fingerprint, face or screen lock and tells the app only whether it succeeded. The app never sees or stores your fingerprint, face data, PIN or pattern.</p>
+<p>If backup is turned on in your phone’s settings, Android (Google backup) or iOS (iCloud backup) may include the app’s data in your personal device backup. That backup is managed by Google or Apple under your own account, not by the developer. You can also export a backup file yourself from Profile; that file goes wherever you choose to save it.</p>
+
+<h2 id="permissions">Notifications, alarms and app lock</h2>
+<p><strong>Notifications:</strong> if you turn on reminders, the app asks for permission to show notifications. Reminders are scheduled on the device itself.</p>
+<p><strong>Alarms &amp; reminders (Android):</strong> if you allow it, reminders appear at their exact minute. The app uses this only for the reminders you set.</p>
+<p><strong>App lock:</strong> if you turn it on, your phone’s own unlock screen (fingerprint, face, PIN, pattern, Face ID or passcode) checks it is you and tells the app only whether it succeeded. The app never sees or stores your fingerprint, face data or codes.</p>
+
 <h2 id="delete-your-data">Delete your data</h2>
-<p>You can delete all of your data at any time, without contacting anyone:</p>
+<p>You can delete your data at any time, without contacting anyone:</p>
 <ol>
 <li>Open Ensō Habits and go to <strong>Profile</strong>.</li>
 <li>Tap <strong>Delete my data and sign out</strong>, then <strong>Delete</strong>.</li>
 </ol>
-<p>This removes every habit, log, review and setting for that account from the phone and signs you out. Uninstalling the app also removes all of its data from the phone. To remove the app&#x27;s data from your Google backup, open your phone&#x27;s <strong>Settings → Google → Backup</strong> (or Google Drive → Backups) and delete the Ensō Habits backup. Because the developer stores no data, there is nothing else to delete; if you have questions, write to the contact email on the app&#x27;s Google Play page.</p>
+<p>This removes every habit, log, plan, review and setting for that account from the device and, if you were signed in, also deletes the online copy in Firebase. Uninstalling the app removes its data from the device (but not an online copy: delete that first as above, or ask the developer). To remove the app’s data from a device backup, delete it in your phone’s Google or iCloud backup settings.</p>
+<p>You can also ask the developer to delete your online copy and sign-in account by writing to the contact email on the app’s Google Play or App Store page; this is done within 30 days.</p>
+
+<h2 id="retention">How long data is kept</h2>
+<p>Data on your device stays until you delete it or uninstall the app. An online copy stays until you delete it as described above.</p>
+
 <h2 id="children">Children</h2>
-<p>The app is not directed at children under 13.</p>
+<p>The app is not directed at children under 13 and does not knowingly collect data from them.</p>
+
+<h2 id="changes">Changes</h2>
+<p>If this policy changes, the new version will be posted on this page with a new date.</p>
+
 <h2 id="contact">Contact</h2>
-<p>For questions about this policy, contact the developer at the email address shown on the app&#x27;s Google Play listing.</p>
+<p>For questions about this policy or your data, contact the developer at the email address shown on the app’s Google Play or App Store listing.</p>
 </body></html>
