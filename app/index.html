@@ -201,6 +201,12 @@ button.wd.today:hover { background: var(--primary-soft) }
 .task .tbox.on { background: var(--primary) }
 .task .tbox.on svg { opacity: 1 }
 .task .tt { font-weight: 650 }
+.tsteps { padding: 0 4px 6px 38px }
+.tstep { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 4px 0 }
+.tstep .tbox { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--primary); display: grid; place-items: center; flex: none; color: var(--on-primary, #fff) }
+.tstep .tbox svg { width: 14px; height: 14px; opacity: 0 }
+.tstep .tbox.on { background: var(--primary) } .tstep .tbox.on svg { opacity: 1 }
+.tstep.on span { text-decoration: line-through; opacity: .6 }
 .task.done .tt { text-decoration: line-through; color: var(--muted) }
 .task .play { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--primary-soft); color: var(--on-primary-soft); display: grid; place-items: center; flex: none }
 .task .play svg { width: 18px; height: 18px }
@@ -662,12 +668,12 @@ const P = {
   ratioLabel: r => r.toFixed(1) + "×",
   time: m => { const h = Math.floor(m / 60), mm = m % 60; return `${h % 12 || 12}:${String(mm).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; },
   sentence: x => `${x.time >= 0 ? "At " + P.time(x.time) : "Today"}${x.place.trim() ? " " + x.place.trim() : ""}, I will ${(x.title.trim().charAt(0).toLowerCase() + x.title.trim().slice(1)) || "…"}.`,
-  meta: x => [x.time >= 0 ? P.time(x.time) : null, x.place || null, x.estimate > 0 ? P.mins(x.estimate) : null, x.actual > 0 ? P.mins(x.actual) + " focused" : null].filter(Boolean).join(" · ") || "Any time",
+  meta: x => [x.time >= 0 ? P.time(x.time) : null, x.place || null, x.estimate > 0 ? P.mins(x.estimate) : null, x.actual > 0 ? P.mins(x.actual) + " focused" : null, (x.steps || []).length ? `${x.steps.filter(st => st.done).length}/${x.steps.length} steps` : null].filter(Boolean).join(" · ") || "Any time",
   eveningDue: (d, t) => new Date().getHours() >= PCFG.eveningFrom && d.settings.closedDay !== t,
   wins: (d, from, to) => d.wins.filter(w => w.day >= from && w.day <= to).sort((a, b) => b.day - a.day),
   dayName: (day, t) => day === t ? "Today" : day === t + 1 ? "Tomorrow" : day === t - 1 ? "Yesterday" : `${WDAYS[wdi(day)].slice(0, 3)} ${dateOf(day).getUTCDate()} ${MONTHS[dateOf(day).getUTCMonth()]}`,
 };
-const blankTask = day => ({ id: uid(), title: "", day, time: -1, place: "", estimate: 0, actual: 0, done: false, letGo: false, reminder: true });
+const blankTask = day => ({ id: uid(), title: "", day, time: -1, place: "", estimate: 0, actual: 0, done: false, letGo: false, reminder: true, steps: [] });
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 const blankHabit = (i = 0) => ({ id: uid(), name: "", identity: "", anchor: "", tinyVersion: "", fullVersion: "", place: "", obstacle: "", backup: "", colorIndex: i % CFG.colors.length, reminderOn: false, reminderHour: 8, reminderMinute: 0, createdDay: todayEpoch(), log: {}, strength: [], graduatedDay: null, icon: "spark", subtasks: [], subLog: {}, days: [], perWeek: 0, goalDays: 0 });
@@ -722,7 +728,8 @@ function normalize(o) {
   const num = (v, d, lo, hi) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d; };
   const tasks = (o && Array.isArray(o.tasks) ? o.tasks : []).filter(x => x && x.title).map(x => ({
     id: String(x.id || uid()), title: String(x.title), day: num(x.day, todayEpoch(), 0, 1e6), time: num(x.time, -1, -1, 1439), place: String(x.place || ""),
-    estimate: num(x.estimate, 0, 0, 1440), actual: num(x.actual, 0, 0, 1440), done: !!x.done, letGo: !!x.letGo, reminder: x.reminder !== false, sample: !!x.sample }));
+    estimate: num(x.estimate, 0, 0, 1440), actual: num(x.actual, 0, 0, 1440), done: !!x.done, letGo: !!x.letGo, reminder: x.reminder !== false, sample: !!x.sample,
+    steps: (Array.isArray(x.steps) ? x.steps : []).filter(st => st && st.title).map(st => ({ id: String(st.id || uid()), title: String(st.title), done: !!st.done })) }));
   const wins = (o && Array.isArray(o.wins) ? o.wins : []).filter(w => w && w.text).map(w => ({ day: +w.day, text: String(w.text), sample: !!w.sample }));
   const f = o && o.focus, focus = f && f.taskId ? { taskId: String(f.taskId), startMillis: +f.startMillis || 0, minutes: num(f.minutes, 25, 1, 180) } : null;
   const deleted = (o && Array.isArray(o.deleted) ? o.deleted : []).map(String);
@@ -845,7 +852,8 @@ function mergeData(local, cloud) {
     const start = Math.max(a.createdDay, b.createdDay), both = (x, y) => { const r = {}; for (const k of uniq(Object.keys(x).concat(Object.keys(y)))) { const v = Math.max(+x[k] || 0, +y[k] || 0); if (v > 0 && +k >= start) r[k] = v; } return r; };
     return Object.assign({}, a, { createdDay: start, slips: both(a.slips, b.slips), resisted: both(a.resisted, b.resisted) });
   });
-  const tasks = byId("tasks", (a, b) => Object.assign({}, a, { actual: Math.max(a.actual, b.actual) }));
+  const tasks = byId("tasks", (a, b) => Object.assign({}, a, { actual: Math.max(a.actual, b.actual),
+    steps: (a.steps || []).concat((b.steps || []).filter(st => !(a.steps || []).some(y => y.id === st.id))) }));
   const byDay = k => pref[k].concat(other[k].filter(w => !pref[k].some(x => x.day === w.day))).sort((x, y) => y.day - x.day);
   return { habits, settings: Object.assign({}, pref.settings), reviews: byDay("reviews"), tasks, wins: byDay("wins"), focus: pref.focus || null, deleted, badHabits };
 }
@@ -1015,7 +1023,7 @@ const playIco = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13
 const timerIco = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>`;
 const taskRow = (x, focusable = true) => `<div class="task${x.done ? " done" : ""}"><button class="tbox${x.done ? " on" : ""}" data-act="task-toggle" data-t="${x.id}" role="checkbox" aria-checked="${x.done}" aria-label="${x.done ? "Undo" : "Done"}: ${esc(x.title)}">${I.tick}</button>
   <button class="grow" style="background:none;border:0;text-align:left;color:inherit;font:inherit;padding:0" data-act="task-open" data-t="${x.id}"><div class="tt">${esc(x.title)}</div><div class="small muted">${esc(P.meta(x))}</div></button>
-  ${focusable && !x.done ? `<button class="play" data-act="task-focus" data-t="${x.id}" aria-label="${data.focus && data.focus.taskId === x.id ? "Focus session running" : "Start a focus session"}">${data.focus && data.focus.taskId === x.id ? timerIco : playIco}</button>` : ""}</div>`;
+  ${focusable && !x.done ? `<button class="play" data-act="task-focus" data-t="${x.id}" aria-label="${data.focus && data.focus.taskId === x.id ? "Focus session running" : "Start a focus session"}">${data.focus && data.focus.taskId === x.id ? timerIco : playIco}</button>` : ""}</div>${!x.done && (x.steps || []).length ? `<div class="tsteps">${x.steps.filter(st => !st.done).concat(x.steps.filter(st => st.done)).map(st => `<button class="tstep${st.done ? " on" : ""}" data-act="tstep" data-t="${x.id}" data-s="${st.id}" role="checkbox" aria-checked="${st.done}"><span class="tbox${st.done ? " on" : ""}">${I.tick}</span><span>${esc(st.title)}</span></button>`).join("")}</div>` : ""}`;
 const moveRow = (x, t, target, label) => `<div class="mv"><div class="grow"><div style="font-weight:650">${esc(x.title)}</div><div class="small muted">${P.dayName(x.day, t)}</div></div><button class="btn text" data-act="task-move" data-t="${x.id}" data-d="${target}">${label}</button><button class="btn text" data-act="task-letgo" data-t="${x.id}">Let go</button></div>`;
 
 function planCards(t) {
@@ -1038,6 +1046,8 @@ function viewTask(rt) {
   let html = bar(isNew ? "New task" : "Edit task", isNew ? "" : `<button class="icon-btn" data-act="task-del" aria-label="Delete task">${I.close}</button>`) + `<main class="stack">`;
   if (x.day >= t) html += `<div class="chips">${[t, t + 1].map(d => `<button class="pick${x.day === d ? " on" : ""}" data-act="tday" data-d="${d}">${P.dayName(d, t)}</button>`).join("")}</div>`;
   html += `<label class="field"><span>What will you do?</span><input class="input" id="tk-title" data-tfield="title" maxlength="120" value="${esc(x.title)}" placeholder="Write the report introduction" autocomplete="off"></label>
+    <div class="field"><span>Steps <span class="muted" style="font-weight:400">(optional)</span></span>${(x.steps || []).map(st => `<div class="row" style="gap:6px"><button class="tstep${st.done ? " on" : ""}" style="flex:1" data-act="tstep-draft" data-s="${st.id}" role="checkbox" aria-checked="${st.done}"><span class="tbox${st.done ? " on" : ""}">${I.tick}</span><span>${esc(st.title)}</span></button><button class="icon-btn" data-act="tstep-del" data-s="${st.id}" aria-label="Remove step ${esc(st.title)}">${I.close}</button></div>`).join("")}
+      ${(x.steps || []).length < 12 ? `<div class="row" style="gap:6px"><input class="input grow" id="tk-step" maxlength="80" placeholder="${(x.steps || []).length ? "Add a step" : "First step, e.g. Collect the figures"}" autocomplete="off"><button class="btn tonal" data-act="tstep-add">${I.plus}Add</button></div>` : ""}</div>
     <div class="field"><span>When?</span><div class="chips"><button class="pick${x.time < 0 ? " on" : ""}" data-act="ttime-any">Any time</button><input class="input" type="time" id="tk-time" data-tfield="time" value="${hh}" style="width:auto;flex:none" aria-label="Pick a time"></div></div>
     <label class="field"><span>Where? (optional)</span><input class="input" id="tk-place" data-tfield="place" maxlength="60" value="${esc(x.place)}" placeholder="at my desk" autocomplete="off"></label>
     <div class="field"><span>How long do you think it will take?</span><div class="chips"><button class="pick${!x.estimate ? " on" : ""}" data-act="test" data-v="0">Not sure</button>${PCFG.estimates.map(m => `<button class="pick${x.estimate === m ? " on" : ""}" data-act="test" data-v="${m}">${P.mins(m)}</button>`).join("")}</div>
@@ -1486,15 +1496,22 @@ document.addEventListener("click", e => {
     case "journey": ui.draft.goalDays = +el.dataset.v; render(); break;
     case "pw": ui.draft.perWeek = +el.dataset.v; if (ui.draft.perWeek) ui.draft.days = []; render(); break;
     case "task-add": ui.tdraft = blankTask(+el.dataset.d); push({ r: "task" }); setTimeout(() => { const i = document.getElementById("tk-title"); if (i) i.focus(); }); break;
-    case "task-open": { const x = data.tasks.find(y => y.id === el.dataset.t); if (x) { ui.tdraft = Object.assign({}, x); push({ r: "task", id: x.id }); } break; }
-    case "task-toggle": { const x = data.tasks.find(y => y.id === el.dataset.t); if (!x) break; x.done = !x.done; if (x.done) { buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); } save(); render(); break; }
+    case "task-open": { const x = data.tasks.find(y => y.id === el.dataset.t); if (x) { ui.tdraft = Object.assign({}, x, { steps: (x.steps || []).map(st => Object.assign({}, st)) }); push({ r: "task", id: x.id }); } break; }
+    case "tstep": { const x = data.tasks.find(y => y.id === el.dataset.t); const st = x && (x.steps || []).find(y => y.id === el.dataset.s); if (!st) break;
+      st.done = !st.done; const all = x.steps.every(y => y.done);
+      if (all && !x.done) { x.done = true; buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); toast(`All steps done: "${x.title}" is finished`); } else if (!all && x.done) x.done = false;
+      save(); render(); break; }
+    case "tstep-draft": { const st = (ui.tdraft.steps || []).find(y => y.id === el.dataset.s); if (st) { st.done = !st.done; render(); } break; }
+    case "tstep-del": ui.tdraft.steps = (ui.tdraft.steps || []).filter(y => y.id !== el.dataset.s); render(); break;
+    case "tstep-add": { const i = document.getElementById("tk-step"), v = i && i.value.trim(); if (!v) break; ui.tdraft.steps = (ui.tdraft.steps || []).concat([{ id: uid(), title: v.slice(0, 80), done: false }]); render(); setTimeout(() => { const n = document.getElementById("tk-step"); if (n) n.focus(); }); break; }
+    case "task-toggle": { const x = data.tasks.find(y => y.id === el.dataset.t); if (!x) break; x.done = !x.done; if (x.done) { (x.steps || []).forEach(st => st.done = true); buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); } save(); render(); break; }
     case "task-focus": ui.focusLen = null; push({ r: "focus", id: el.dataset.t }); break;
     case "task-move": { const x = data.tasks.find(y => y.id === el.dataset.t); if (x) { x.day = +el.dataset.d; x.done = false; x.letGo = false; save(); render(); } break; }
     case "task-letgo": { const x = data.tasks.find(y => y.id === el.dataset.t); if (x) { x.letGo = true; save(); render(); } break; }
     case "tday": ui.tdraft.day = +el.dataset.d; render(); break;
     case "ttime-any": ui.tdraft.time = -1; render(); break;
     case "test": ui.tdraft.estimate = +el.dataset.v; render(); break;
-    case "task-save": { const x = ui.tdraft; if (!x.title.trim()) break; x.title = x.title.trim(); x.place = x.place.trim(); const i = data.tasks.findIndex(y => y.id === x.id); if (i >= 0) data.tasks[i] = x; else data.tasks.push(x); save(); pop(); break; }
+    case "task-save": { const x = ui.tdraft; if (!x.title.trim()) break; x.title = x.title.trim(); x.place = x.place.trim(); x.steps = x.steps || []; if (x.steps.some(st => !st.done)) x.done = false; const i = data.tasks.findIndex(y => y.id === x.id); if (i >= 0) data.tasks[i] = x; else data.tasks.push(x); save(); pop(); break; }
     case "task-del": openModal({ title: "Delete this task?", ok: "Delete", run: () => { const id = ui.tdraft.id; if (data.focus && data.focus.taskId === id) data.focus = null; data.tasks = data.tasks.filter(y => y.id !== id); tomb([id]); save(); ui.stack.pop(); } }); break;
     case "focus-len": ui.focusLen = +el.dataset.v; render(); break;
     case "focus-start": { if (data.focus) stopFocus(); const m = ui.focusLen || data.settings.focusMinutes; data.focus = { taskId: route().id, startMillis: Date.now(), minutes: m }; data.settings.focusMinutes = m; ui.breakEnd = 0; save(); render(); tick(); break; }
@@ -1607,6 +1624,7 @@ document.addEventListener("click", e => {
   }
 });
 document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target && e.target.id === "tk-step") { e.preventDefault(); const b = document.querySelector('[data-act="tstep-add"]'); if (b) b.click(); return; }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches('.habit[role="button"]')) { e.preventDefault(); e.target.click(); }
   if (e.key === "Escape" && (ui.modal || ui.celebrate)) { ui.modal = null; ui.celebrate = null; render(); }
 });
