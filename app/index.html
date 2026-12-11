@@ -704,7 +704,7 @@ function sampleData() {
     tk("Answer emails", t - 4, { estimate: 30, actual: 35, done: true }),
   ];
   const wins = [{ day: t - 1, text: "Finished the first draft of the report", sample: true }, { day: t - 2, text: "Walked after lunch every day this week", sample: true }];
-  return { habits: [read, morning, walk], settings: defaultSettings(), reviews: [], tasks, wins, focus: null, deleted: [] };
+  return { habits: [read, morning, walk], settings: defaultSettings(), reviews: [], tasks, wins, focus: null, deleted: [], badHabits: [], goals: [], finder: null };
 }
 
 function normalize(o) {
@@ -739,12 +739,13 @@ function normalize(o) {
     quit: b.quit !== false, baseline: num(b.baseline, 5, 1, 999), goal: b.quit !== false ? 0 : num(b.goal, 0, 0, 999),
     trigger: String(b.trigger || ""), replacement: String(b.replacement || ""), friction: String(b.friction || ""), why: String(b.why || ""),
     slips: counts(b.slips), resisted: counts(b.resisted) }));
-  return { habits, settings: st, reviews: Array.isArray(o && o.reviews) ? o.reviews : [], tasks, wins, focus, deleted, badHabits };
+  const goals = (o && Array.isArray(o.goals) ? o.goals : []).filter(g => g && g.title).map(goalNorm);
+  return { habits, settings: st, reviews: Array.isArray(o && o.reviews) ? o.reviews : [], tasks, wins, focus, deleted, badHabits, goals, finder: finderNorm(o && o.finder) };
 }
 function toExport(d) {
   const clean = x => { const c = Object.assign({}, x); delete c.sample; return c; };
   return { format: "enso-habits", version: 1, settings: d.settings, reviews: d.reviews,
-    tasks: d.tasks.map(clean), wins: d.wins.map(clean), focus: d.focus || undefined, deleted: d.deleted || [], badHabits: d.badHabits || [],
+    tasks: d.tasks.map(clean), wins: d.wins.map(clean), focus: d.focus || undefined, deleted: d.deleted || [], badHabits: d.badHabits || [], goals: d.goals || [], finder: d.finder || undefined,
     habits: d.habits.map(h => { const c = Object.assign({}, h); delete c.sample; if (c.graduatedDay == null) delete c.graduatedDay; return c; }) };
 }
 
@@ -838,7 +839,7 @@ function mergeData(local, cloud) {
     const a = pref[k].find(x => x.id === id), b = other[k].find(x => x.id === id);
     return a && b ? fn(a, b) : (a || b);
   });
-  pref.badHabits = pref.badHabits || []; other.badHabits = other.badHabits || [];
+  pref.badHabits = pref.badHabits || []; other.badHabits = other.badHabits || []; pref.goals = pref.goals || []; other.goals = other.goals || [];
   const habits = byId("habits", (a, b) => {
     // A reset on one side moves the start day forward; history before it is gone on purpose.
     const start = Math.max(a.createdDay, b.createdDay), reset = a.createdDay !== b.createdDay, keep = k => !reset || +k >= start;
@@ -854,8 +855,11 @@ function mergeData(local, cloud) {
   });
   const tasks = byId("tasks", (a, b) => Object.assign({}, a, { actual: Math.max(a.actual, b.actual),
     steps: (a.steps || []).concat((b.steps || []).filter(st => !(a.steps || []).some(y => y.id === st.id))) }));
+  // Goals: progress checks and linked habits from both sides are kept.
+  const goals = byId("goals", (a, b) => Object.assign({}, a, { habitIds: uniq(a.habitIds.concat(b.habitIds)).filter(x => !gone.has(x)),
+    progress: a.progress.concat(b.progress.filter(e => !a.progress.some(x => x.day === e.day))).sort((x, y) => x.day - y.day) }));
   const byDay = k => pref[k].concat(other[k].filter(w => !pref[k].some(x => x.day === w.day))).sort((x, y) => y.day - x.day);
-  return { habits, settings: Object.assign({}, pref.settings), reviews: byDay("reviews"), tasks, wins: byDay("wins"), focus: pref.focus || null, deleted, badHabits };
+  return { habits, settings: Object.assign({}, pref.settings), reviews: byDay("reviews"), tasks, wins: byDay("wins"), focus: pref.focus || null, deleted, badHabits, goals, finder: pref.finder || other.finder || null };
 }
 
 async function connect() {
@@ -1186,6 +1190,7 @@ function viewDetail(id) {
   let html = `<div style="--hc:${col};--tc:color-mix(in oklab, ${col} 72%, var(--ink))">` + bar("", `<button class="icon-btn" data-act="edit" data-id="${h.id}" aria-label="Edit">${I.edit}</button><button class="icon-btn" data-act="del" data-id="${h.id}" aria-label="Delete">${I.trash}</button>`);
   const tm = `${((h.reminderHour + 11) % 12) + 1}:${String(h.reminderMinute).padStart(2, "0")} ${h.reminderHour < 12 ? "AM" : "PM"}`;
   html += `<main class="stack"><div class="row">${hicon(h.icon, "lg")}<div><h1 style="font-size:24px;font-weight:800">${esc(h.name)}</h1><div class="muted small">${h.graduatedDay != null ? "Graduated · in your Hall of Mastery" : "Started " + fmtShort(h.createdDay)} · ${S.daysLabel(h)}${h.sample ? " · sample" : ""}</div></div></div>
+    ${(data.goals || []).filter(g => g.status === "active" && g.habitIds.includes(h.id)).map(g => `<button class="card row" style="text-align:left" data-act="goal-open" data-id="${g.id}"><span style="color:var(--primary)">⚑</span><span class="grow">For your goal: ${esc(g.title)}</span></button>`).join("")}
     <div class="card soft stack" style="gap:4px">${h.identity ? `<b style="font-size:16px">I am becoming ${esc(h.identity)}.</b>` : ""}<div>${esc(S.recipe(h))}</div>
     ${h.fullVersion ? `<div class="small">Full version: ${esc(h.fullVersion)}</div>` : ""}
     ${h.obstacle ? `<div class="small">If ${esc(h.obstacle)}, then ${esc(h.backup || "I will do the tiny version")}.</div>` : ""}
@@ -1289,7 +1294,7 @@ function viewReview() {
 /* ---------- The Way ---------- */
 function viewWay() {
   const active = data.habits.filter(h => h.graduatedDay == null), grad = data.habits.filter(h => h.graduatedDay != null);
-  let html = pageHead("The Way", "A thousand days of practice") + `<main class="stack"><div class="card row" style="align-items:flex-start;gap:16px">${enso(60, true)}<div><div class="quote">A thousand days to forge, ten thousand to polish.</div><div class="small muted" style="margin-top:6px">Musashi, The Book of Five Rings (1645). Each habit's practice is counted on that path.</div></div></div>`;
+  let html = pageHead("The Way", "A thousand days of practice") + `<main class="stack">` + goalsSummary() + `<div class="card row" style="align-items:flex-start;gap:16px">${enso(60, true)}<div><div class="quote">A thousand days to forge, ten thousand to polish.</div><div class="small muted" style="margin-top:6px">Musashi, The Book of Five Rings (1645). Each habit's practice is counted on that path.</div></div></div>`;
   for (const h of active) {
     const n = S.total(h);
     html += `<button class="card stack" style="--hc:${color(h.colorIndex)};gap:8px" data-act="open" data-id="${h.id}"><div class="row">${hicon(h.icon, "sm")}<b class="grow">${esc(h.name)}</b><span class="hc-text" style="font-weight:800">${S.rank(n)[1]}</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, n / 10)}%"></div></div><div class="small muted num">${n} of 1,000 days</div></button>`;
@@ -1300,6 +1305,322 @@ function viewWay() {
   html += `<div class="eyebrow" style="margin-top:8px">Principles</div>`;
   for (const [a, b] of CFG.principles) html += `<div class="card"><b style="color:var(--primary)">${a}</b><div>${b}</div></div>`;
   return html + `</main>`;
+}
+
+/* ---------- Goals: "Find your goal" questionnaire (same data as the phone app) ---------- */
+const GOAL = {
+  areas: ["Health and body", "Family", "Friends and partner", "Work or studies", "Learning and growth", "Money and security", "Fun and rest", "Helping others", "Meaning and spirit", "Home and surroundings"],
+  values: ["Adventure", "Balance", "Calm", "Caring", "Courage", "Creativity", "Curiosity", "Faith", "Family", "Fitness", "Freedom", "Friendship", "Fun", "Generosity", "Gratitude", "Growth", "Health", "Honesty", "Independence", "Justice", "Kindness", "Knowledge", "Love", "Mastery", "Nature", "Order", "Patience", "Respect", "Responsibility", "Security", "Service", "Simplicity", "Skill", "Success", "Tradition", "Wisdom"],
+  maxValues: 5, maxCand: 15, maxActive: 3, steps: 9,
+  titles: ["Where are you now?", "Your life areas", "What you value", "Your ideal future", "List possible goals", "Rate each goal", "Choose and sharpen", "Plan for obstacles", "Your goals"],
+  deadlines: [[0, "No date"], [30, "1 month"], [90, "3 months"], [182, "6 months"], [365, "1 year"]],
+  statuses: ["idea", "active", "achieved", "dropped"],
+};
+const gnum = (v, d, lo, hi) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d; };
+function goalNorm(g) {
+  return { id: String(g.id || uid()), title: String(g.title || ""), area: String(g.area || ""), createdDay: gnum(g.createdDay, todayEpoch(), 0, 1e6),
+    status: GOAL.statuses.includes(g.status) ? g.status : "idea", importance: gnum(g.importance, 5, 0, 10), likelihood: gnum(g.likelihood, 5, 0, 10),
+    external: gnum(g.external, 1, 1, 9), guilt: gnum(g.guilt, 1, 1, 9), belief: gnum(g.belief, 5, 1, 9), enjoy: gnum(g.enjoy, 5, 1, 9),
+    extrinsic: !!g.extrinsic, avoidance: !!g.avoidance, specific: String(g.specific || ""), stretch: String(g.stretch || ""),
+    deadline: g.deadline == null ? null : gnum(g.deadline, null, 0, 1e6), outcome: String(g.outcome || ""), obstacle: String(g.obstacle || ""), plan: String(g.plan || ""),
+    commitment: gnum(g.commitment, 7, 1, 10), habitIds: [...new Set((Array.isArray(g.habitIds) ? g.habitIds : []).map(String))],
+    progress: (Array.isArray(g.progress) ? g.progress : []).map(e => ({ day: +e.day, score: gnum(e.score, 0, 0, 100) })).sort((x, y) => x.day - y.day),
+    closedDay: g.closedDay == null ? null : +g.closedDay };
+}
+function finderNorm(f) {
+  if (!f) return null;
+  const areas = {}; for (const k in (f.areas || {})) { const r = f.areas[k] || {}; areas[k] = { importance: gnum(r.importance, 5, 1, 10), living: gnum(r.living, 5, 1, 10) }; }
+  return { presence: gnum(f.presence, 4, 1, 7), search: gnum(f.search, 4, 1, 7), areas, values: (Array.isArray(f.values) ? f.values : []).map(String).filter(Boolean),
+    bestSelf: String(f.bestSelf || ""), avoidFuture: String(f.avoidFuture || ""), step: gnum(f.step, 0, 0, 8), updatedDay: gnum(f.updatedDay, todayEpoch(), 0, 1e6) };
+}
+const blankFinder = () => finderNorm({});
+const gfit = g => (g.belief + g.enjoy) - (g.external + g.guilt);
+const gap = r => r ? Math.max(0, r.importance - r.living) * r.importance : 0;
+const lastProg = g => g.progress.length ? g.progress[g.progress.length - 1].score : 0;
+function fitInfo(g) {
+  const f = gfit(g);
+  return f >= 6 ? ["Your own goal", "You want this for reasons of your own. Goals like this get more effort and more progress.", "var(--primary)"]
+    : f >= 0 ? ["Mixed reasons", "Partly yours, partly pressure. Can you find what you truly care about in it, or reshape it so it's more yours?", "var(--gold, #B7791F)"]
+    : ["Mostly pressure", "This goal seems to come from others or from guilt. Such goals are often dropped. Consider rewording it or letting it go.", "var(--danger)"];
+}
+const gArea = () => route().r === "goalfind" ? ui.gf.goals : ui.gdraft ? [ui.gdraft] : [];
+const gFind = id => gArea().find(g => g.id === id);
+
+function gRange(g, key, label, lo, hi, low, high) {
+  return `<div class="field"><div class="row"><span class="grow" style="color:var(--ink);font-size:15px;font-weight:500">${label}</span><b id="gv-${g.id}-${key}" style="color:var(--primary)">${g[key]}</b></div>
+    <input type="range" min="${lo}" max="${hi}" step="1" value="${g[key]}" data-gk="${key}" data-gid="${g.id}" aria-label="${esc(label)}">${low || high ? `<div class="row small muted" style="justify-content:space-between"><span>${low}</span><span>${high}</span></div>` : ""}</div>`;
+}
+function fRange(key, label, lo, hi, low, high, val, area) {
+  const id = area ? `fv-${GOAL.areas.indexOf(area)}-${key}` : `fv-${key}`;
+  return `<div class="field"><div class="row"><span class="grow" style="color:var(--ink);font-size:15px;font-weight:500">${label}</span><b id="${id}" style="color:var(--primary)">${val}</b></div>
+    <input type="range" min="${lo}" max="${hi}" step="1" value="${val}" ${area ? `data-fa="${esc(area)}" data-fk="${key}"` : `data-ff="${key}"`} data-vid="${id}" aria-label="${esc(label)}">${low || high ? `<div class="row small muted" style="justify-content:space-between"><span>${low}</span><span>${high}</span></div>` : ""}</div>`;
+}
+const gText = (g, key, label, ph, area) => `<label class="field"><span>${label}</span>${area ? `<textarea class="input" rows="2" id="gt-${g.id}-${key}" data-gk="${key}" data-gid="${g.id}" placeholder="${esc(ph || "")}">${esc(g[key])}</textarea>` : `<input class="input" id="gt-${g.id}-${key}" data-gk="${key}" data-gid="${g.id}" value="${esc(g[key])}" placeholder="${esc(ph || "")}" autocomplete="off">`}</label>`;
+const note = txt => `<div class="card soft">${txt}</div>`;
+const hint = txt => `<p class="muted">${txt}</p>`;
+
+function gRatings(g) {
+  const [fl, ft, fc] = fitInfo(g);
+  let h = `<div class="card stack" style="gap:8px"><b style="font-size:17px">${esc(g.title)}</b>${gRange(g, "importance", "How important is it to me?", 0, 10, "Not at all", "Extremely")}${gRange(g, "likelihood", "How likely am I to achieve it?", 0, 10, "Unlikely", "Very likely")}</div>
+    <div class="card stack" style="gap:8px"><b>Why do I want this?</b><p class="small muted">Rate each reason from 1 (not at all) to 9 (completely).</p>
+    ${gRange(g, "external", "Because someone else wants me to, or the situation demands it", 1, 9)}${gRange(g, "guilt", "Because I'd feel guilty or anxious if I didn't", 1, 9)}
+    ${gRange(g, "belief", "Because I truly believe it's important", 1, 9)}${gRange(g, "enjoy", "Because I enjoy it, or find it interesting", 1, 9)}
+    <b style="color:${fc}">${fl}</b><p class="muted small">${ft}</p></div>
+    <div class="card stack" style="gap:8px"><b>It's mainly about…</b><div class="chips"><button class="pick${!g.extrinsic ? " on" : ""}" data-act="gc-ext" data-gid="${g.id}" data-v="0">Growth, people, health or helping</button><button class="pick${g.extrinsic ? " on" : ""}" data-act="gc-ext" data-gid="${g.id}" data-v="1">Money, looks or status</button></div>
+    ${g.extrinsic ? `<p class="small muted">That's fine, but ask what it would give you. If the answer is security, freedom or time with family, a goal aimed at that directly may serve you better.</p>` : ""}
+    <b>It's worded as…</b><div class="chips"><button class="pick${!g.avoidance ? " on" : ""}" data-act="gc-avoid" data-gid="${g.id}" data-v="0">Moving toward something</button><button class="pick${g.avoidance ? " on" : ""}" data-act="gc-avoid" data-gid="${g.id}" data-v="1">Getting away from something</button></div>
+    ${g.avoidance ? `<p class="small muted">Try rewording it as something to move toward: "stop being lazy" becomes "work 30 focused minutes each morning". (To stop a habit, use Break a bad habit.)</p>${gText(g, "title", "Goal wording")}` : ""}</div>`;
+  return h;
+}
+function gSharpen(g) {
+  return `<div class="stack" style="gap:8px;margin-top:8px">${gText(g, "specific", "What exactly will I have done?", "e.g. Run 5 km without stopping")}${gText(g, "stretch", "Much better than expected would be…", "e.g. Run it in under 30 minutes")}
+    <div class="field"><span>By when?</span><div class="chips">${GOAL.deadlines.map(([d, l]) => { const v = d ? g.createdDay + d : null; return `<button class="pick${g.deadline === v ? " on" : ""}" data-act="gc-dl" data-gid="${g.id}" data-v="${d}">${l}</button>`; }).join("")}</div></div>
+    <p class="small muted">Specific, challenging goals lead to the biggest gains, as long as they still feel possible.</p></div>`;
+}
+function gWoop(g) {
+  return `<div class="stack" style="gap:8px"><b>Wish: ${esc(g.title)}</b>${gText(g, "outcome", "Outcome: the best result, and how it would feel", "", true)}${gText(g, "obstacle", "Obstacle: what in me is most likely to get in the way?", "e.g. I feel tired after work")}
+    ${gText(g, "plan", "Plan: if that happens, then I will…", "e.g. If I feel tired, then I'll put on my shoes and walk 10 minutes", true)}${gRange(g, "commitment", "How committed do I feel?", 1, 10, "Not yet", "Fully")}
+    ${g.commitment <= 4 || g.likelihood <= 3 ? `<p class="small muted">If facing the obstacle makes this look unrealistic now, that's useful to know: you can go back and choose a different goal.</p>` : ""}</div>`;
+}
+function gfError(s, goals) {
+  const chosen = goals.filter(g => g.status === "active");
+  if (s === 4 && !goals.some(g => g.title.trim())) return "Write at least one possible goal. Small ones count too.";
+  if (s === 6 && !chosen.length) return `Choose one goal to work on (up to ${GOAL.maxActive}).`;
+  if (s === 6 && chosen.some(g => !g.specific.trim())) return "Say what exactly you will have done for each chosen goal.";
+  if (s === 7 && chosen.some(g => !g.obstacle.trim() || !g.plan.trim())) return "Write the main obstacle and an if-then plan for each goal.";
+  return "";
+}
+function viewGoalFind() {
+  const gf = ui.gf, f = gf.finder, s = gf.step, goals = gf.goals;
+  const dots = Array.from({ length: GOAL.steps }, (_, i) => `<i class="${i <= s ? "on" : ""}${i === s ? " cur" : ""}"></i>`).join("");
+  let h = bar("Find your goal") + `<main class="stack"><div class="row"><div class="dots">${dots}</div><span class="small muted">Step ${s + 1} of ${GOAL.steps}</span></div><h2>${GOAL.titles[s]}</h2>`;
+  if (s === 0) {
+    h += hint("Nine short steps, about 15 minutes. Your answers are saved as you go, so you can stop and come back.") +
+      `<div class="card stack" style="gap:8px">${fRange("presence", "I know what makes my life meaningful", 1, 7, "Not at all", "Completely", f.presence)}${fRange("search", "I'm looking for a purpose or direction", 1, 7, "Not at all", "Very much", f.search)}</div>`;
+    h += f.search >= 5 && f.presence <= 4 ? note("You're searching for direction. That's a good time to do this: the next steps help you see what matters and turn it into goals.")
+      : f.presence >= 5 ? note("You already have a clear sense of purpose. You can go through every step, or skip straight to listing your goals.") + `<div><button class="btn text" data-act="gf-skip">Skip to listing my goals</button></div>`
+      : note("Let's look at your life areas and values first. They are the raw material for goals that feel like yours.");
+  }
+  if (s === 1) {
+    h += hint("For each area: how much does it matter to you, and how well did you live it this past week? A big gap points to a good place for a goal.");
+    const gaps = GOAL.areas.filter(a => gap(f.areas[a]) > 0).sort((a, b) => gap(f.areas[b]) - gap(f.areas[a])).slice(0, 3);
+    if (gaps.length) h += note("Biggest gaps: " + gaps.map(esc).join(", "));
+    for (const a of GOAL.areas) { const r = f.areas[a] || { importance: 5, living: 5 }; h += `<div class="card stack" style="gap:6px"><b>${esc(a)}</b>${fRange("importance", "How much it matters", 1, 10, "", "", r.importance, a)}${fRange("living", "How well I lived it this week", 1, 10, "", "", r.living, a)}</div>`; }
+  }
+  if (s === 2) {
+    h += hint(`Pick up to ${GOAL.maxValues} values that matter most to you: the qualities you want your life to stand for.`) + `<b style="color:var(--primary)">${f.values.length} of ${GOAL.maxValues} chosen</b>
+      <div class="chips">${GOAL.values.map(v => { const on = f.values.includes(v); return `<button class="pick${on ? " on" : ""}" data-act="gf-val" data-v="${v}"${!on && f.values.length >= GOAL.maxValues ? " disabled" : ""}>${v}</button>`; }).join("")}</div>`
+      + note("Goals about growth, relationships, health and helping others tend to raise wellbeing more than goals about money, looks or status.");
+  }
+  if (s === 3) {
+    const words = (f.bestSelf + " " + f.avoidFuture).split(/\s+/).filter(Boolean).length;
+    h += hint("Imagine your life three to five years from now, if everything went as well as it reasonably could. What are you doing? Who is with you? What habits do you have?")
+      + `<label class="field"><span>My best possible future</span><textarea class="input" rows="6" id="gf-best" data-ff="bestSelf">${esc(f.bestSelf)}</textarea></label>`
+      + hint("Now the opposite: what kind of future do you want to avoid, if things drifted?")
+      + `<label class="field"><span>The future I want to avoid</span><textarea class="input" rows="4" id="gf-avoid" data-ff="avoidFuture">${esc(f.avoidFuture)}</textarea></label><div class="small muted" id="gf-words">${words} words</div>`
+      + note("Take your time. In goal-setting studies, people who wrote more about their future gained the most.");
+  }
+  if (s === 4) {
+    if (gf.area == null) { const top = GOAL.areas.filter(a => gap(f.areas[a]) > 0).sort((a, b) => gap(f.areas[b]) - gap(f.areas[a])); gf.area = top[0] || ""; }
+    h += hint("Write down every goal you can think of, big or small: things you're working on, want to start, or keep meaning to do. Aim for 5 to 15.");
+    if (f.bestSelf) h += `<div class="card"><div class="small" style="color:var(--primary);font-weight:700">Your best possible future</div><div>${esc(f.bestSelf.slice(0, 400))}</div></div>`;
+    h += hint(`Prompts: "I typically try to…" · What would move my biggest gap forward? · What does my ideal future need?`)
+      + `<div class="field"><span>Life area (optional)</span><div class="chips">${GOAL.areas.map(a => `<button class="pick${gf.area === a ? " on" : ""}" data-act="gf-area" data-v="${esc(a)}">${esc(a)}</button>`).join("")}</div></div>
+      <div class="row"><input class="input grow" id="gf-cand" placeholder="A possible goal, e.g. Run a 5 km race" autocomplete="off" aria-label="A possible goal"><button class="btn" data-act="gf-add"${goals.length >= GOAL.maxCand ? " disabled" : ""}>${I.plus}Add</button></div>
+      <div class="small muted">${goals.length} of ${GOAL.maxCand}</div>`;
+    for (const g of goals) h += `<div class="card row"><div class="grow"><div>${esc(g.title)}</div>${g.area ? `<div class="small muted">${esc(g.area)}</div>` : ""}</div><button class="icon-btn" data-act="gf-del" data-gid="${g.id}" aria-label="Remove ${esc(g.title)}">${I.close}</button></div>`;
+  }
+  if (s === 5) {
+    if (!goals.length) h += hint("Go back and list a goal first.");
+    else {
+      const i = Math.max(0, Math.min(gf.idx || 0, goals.length - 1)); gf.idx = i;
+      h += hint("Answer a few quick questions for each goal. This is the heart of goal finding: it shows which goals are really yours.")
+        + `<div class="row"><button class="btn text" data-act="gf-idx" data-v="${i - 1}"${i ? "" : " disabled"}>Previous</button><span class="grow small muted" style="text-align:center">Goal ${i + 1} of ${goals.length}</span><button class="btn text" data-act="gf-idx" data-v="${i + 1}"${i < goals.length - 1 ? "" : " disabled"}>Next goal</button></div>` + gRatings(goals[i]);
+    }
+  }
+  if (s === 6) {
+    const act = goals.filter(g => g.status === "active").length;
+    h += hint("Choose one to three goals to work on now. Fewer goals get more of you. The rest stay as ideas for later.");
+    for (const g of goals.slice().sort((a, b) => gfit(b) - gfit(a) || b.importance - a.importance)) {
+      const on = g.status === "active", [fl, , fc] = fitInfo(g);
+      h += `<div class="card"><label class="row" style="cursor:pointer"><input type="checkbox" data-act="gc-pick" data-gid="${g.id}"${on ? " checked" : ""}${!on && act >= GOAL.maxActive ? " disabled" : ""} style="width:22px;height:22px;accent-color:var(--primary)"><div class="grow"><div style="font-weight:${on ? 700 : 500}">${esc(g.title)}</div><div class="small" style="color:${fc}">${fl} · importance ${g.importance}/10</div></div></label>${on ? gSharpen(g) : ""}</div>`;
+    }
+  }
+  if (s === 7) {
+    h += hint("For each goal: picture the best outcome, then the main thing inside you that could get in the way, then plan for it. This is called WOOP: Wish, Outcome, Obstacle, Plan.");
+    for (const g of goals.filter(g => g.status === "active")) h += `<div class="card">${gWoop(g)}</div>`;
+  }
+  if (s === 8) {
+    if (f.values.length) h += note("Your values: " + f.values.map(esc).join(", "));
+    for (const g of goals.filter(g => g.status === "active")) { const [fl, , fc] = fitInfo(g); h += `<div class="card stack" style="gap:4px"><b style="font-size:17px">${esc(g.title)}</b><b style="color:${fc}" class="small">${fl}</b>${g.specific ? `<div>Done when: ${esc(g.specific)}</div>` : ""}${g.deadline != null ? `<div>By ${fmtShort(g.deadline)}</div>` : ""}${g.plan ? `<div>If-then plan: ${esc(g.plan)}</div>` : ""}</div>`; }
+    const ideas = goals.filter(g => g.status === "idea").length;
+    if (ideas) h += hint(`${ideas} other goal${ideas === 1 ? "" : "s"} will be kept as ideas for later.`);
+    h += note("Next: build a small daily habit for each goal, and check your progress once a week. Recording progress, especially where others can see it, helps people reach goals.");
+  }
+  h += `${ui.err ? `<div class="err">${esc(ui.err)}</div>` : ""}<div style="height:70px"></div></main>
+    <nav class="wizard-nav"><div><button class="btn outline" data-act="gf-prev">${s ? "Back" : "Later"}</button><button class="btn" data-act="gf-next">${s < GOAL.steps - 1 ? "Next" : "Save my goals"}</button></div></nav>`;
+  return h;
+}
+/** Saves the questionnaire's answers and goals into the data (removed ideas and active goals are deleted). */
+function gfSave(done) {
+  const gf = ui.gf, keep = new Set(gf.goals.map(g => g.id));
+  data.finder = Object.assign({}, gf.finder, { step: done ? 0 : gf.step, updatedDay: todayEpoch() });
+  data.goals = data.goals || [];
+  const removed = data.goals.filter(g => (g.status === "idea" || g.status === "active") && !keep.has(g.id)).map(g => g.id);
+  const clean = gf.goals.map(g => Object.assign({}, g, { title: g.title.trim(), specific: g.specific.trim(), stretch: g.stretch.trim(), outcome: g.outcome.trim(), obstacle: g.obstacle.trim(), plan: g.plan.trim() }));
+  data.goals = data.goals.filter(g => !keep.has(g.id) && !removed.includes(g.id)).concat(clean);
+  if (removed.length) tomb(removed);
+  save();
+}
+function gfOpen() {
+  const f = finderNorm(data.finder) || blankFinder();
+  ui.gf = { finder: JSON.parse(JSON.stringify(f)), goals: JSON.parse(JSON.stringify((data.goals || []).filter(g => g.status === "idea" || g.status === "active"))), step: f.step || 0, idx: 0, area: null };
+  push({ r: "goalfind" });
+}
+
+function goalCard(g) {
+  const linked = data.habits.filter(h => g.habitIds.includes(h.id) && h.graduatedDay == null), t = todayEpoch(), p = lastProg(g), [, , fc] = fitInfo(g);
+  const parts = [];
+  if (g.deadline != null) { const left = g.deadline - t; parts.push(left >= 0 ? `${left} days left` : "Target date passed"); }
+  parts.push(linked.length ? `Habits: ${linked.reduce((n, h) => n + S.inLast(h, 7, t), 0)} check-ins this week` : "No habit yet");
+  return `<button class="card stack" style="gap:8px;text-align:left" data-act="goal-open" data-id="${g.id}"><div class="row"><span style="color:${fc}">⚑</span><b class="grow">${esc(g.title)}</b><b style="color:var(--primary)">${p}%</b></div><div class="bar-track"><div class="bar-fill" style="width:${p}%"></div></div><div class="small muted">${parts.join(" · ")}</div></button>`;
+}
+function findGoalCard() {
+  const cont = data.finder && data.finder.step > 0;
+  return `<button class="card soft" style="text-align:left" data-act="gf-open"><b>⚑ Find your goal</b><div class="muted small">${cont ? "Carry on where you left off." : "A 9-step questionnaire to find goals that are truly yours, then turn them into habits."}</div></button>`;
+}
+function goalsSummary() {
+  const goals = data.goals || [], active = goals.filter(g => g.status === "active");
+  let h = `<div class="row" style="padding:0 4px"><div class="eyebrow grow">Your goals</div>${goals.length ? `<button class="btn text" data-act="push" data-r="goals">All goals</button>` : ""}</div>`;
+  if (!active.length) h += goals.length ? `<button class="card soft" style="text-align:left" data-act="push" data-r="goals"><b>⚑ No active goal</b><div class="muted small">Pick one of your ideas, or find a new goal.</div></button>` : findGoalCard();
+  else h += active.map(goalCard).join("");
+  return h;
+}
+function viewGoals() {
+  const goals = data.goals || [], active = goals.filter(g => g.status === "active"), ideas = goals.filter(g => g.status === "idea"),
+    closed = goals.filter(g => g.status === "achieved" || g.status === "dropped").sort((a, b) => (b.closedDay || 0) - (a.closedDay || 0));
+  let h = bar("Your goals") + `<main class="stack">`;
+  if (!goals.length) h += findGoalCard();
+  else {
+    if (data.finder && data.finder.values.length) h += note("Your values: " + data.finder.values.map(esc).join(", "));
+    if (!active.length) h += hint("No active goal. Pick one of your ideas, or find a new goal.");
+    h += active.map(goalCard).join("");
+    if (ideas.length) {
+      h += `<div class="eyebrow" style="margin-top:6px">Ideas for later</div>`;
+      for (const g of ideas) { const [fl, , fc] = fitInfo(g); h += `<div class="card row"><button class="grow" style="all:unset;cursor:pointer" data-act="goal-open" data-id="${g.id}"><div>${esc(g.title)}</div><div class="small" style="color:${fc}">${fl}</div></button>${active.length < GOAL.maxActive ? `<button class="btn text" data-act="goal-status" data-id="${g.id}" data-v="active">Start</button>` : ""}</div>`; }
+    }
+    h += `<button class="btn outline block" data-act="gf-open">${data.finder && data.finder.step > 0 ? "Continue the questionnaire" : "Find a new goal"}</button>`;
+    if (closed.length) {
+      h += `<div class="eyebrow" style="margin-top:6px">Achieved and let go</div>`;
+      for (const g of closed) h += `<button class="card" style="text-align:left" data-act="goal-open" data-id="${g.id}"><div>${esc(g.title)}</div><div class="small muted">${g.status === "achieved" ? "Achieved" : "Let go"}${g.closedDay != null ? " " + fmtShort(g.closedDay) : ""}</div></button>`;
+    }
+  }
+  h += `<p class="small muted">Built on goal research: self-concordance (Sheldon & Elliot), intrinsic aspirations (Kasser & Ryan), goal-setting theory (Locke & Latham), WOOP (Oettingen) and if-then plans (Gollwitzer). The nine-step order combines these; it hasn't been tested as one programme.</p></main>`;
+  return h;
+}
+function viewGoal(id) {
+  const g = (data.goals || []).find(x => x.id === id);
+  if (!g) { setTimeout(pop); return ""; }
+  const t = todayEpoch(), [fl, ft, fc] = fitInfo(g), open = g.status === "active" || g.status === "idea";
+  const linked = data.habits.filter(h => g.habitIds.includes(h.id));
+  const meta = [g.area, { achieved: "Achieved", dropped: "Let go", idea: "Idea" }[g.status], g.deadline != null ? "By " + fmtShort(g.deadline) : ""].filter(Boolean).join(" · ") || "Active goal";
+  let h = bar("Goal", `<button class="btn text" data-act="goal-edit" data-id="${g.id}">Edit</button>`) + `<main class="stack"><div><h1 style="font-size:24px;font-weight:800">${esc(g.title)}</h1><div class="small muted">${esc(meta)}</div></div>`;
+  if (g.status === "idea") { const can = (data.goals || []).filter(x => x.status === "active").length < GOAL.maxActive; h += `<button class="btn block" data-act="goal-status" data-id="${g.id}" data-v="active"${can ? "" : " disabled"}>${can ? "Make this an active goal" : `You have ${GOAL.maxActive} active goals`}</button>`; }
+  h += `<div class="card stack" style="gap:4px"><b style="color:${fc}">${fl}</b><div class="muted small">${ft}</div><div class="muted small">Importance ${g.importance}/10 · likelihood ${g.likelihood}/10 · commitment ${g.commitment}/10</div></div>`;
+  const plan = [["Done when", g.specific], ["Much better than expected", g.stretch], ["Outcome", g.outcome], ["Obstacle", g.obstacle], ["If-then plan", g.plan]].filter(x => x[1]);
+  if (plan.length) h += `<div class="card stack" style="gap:6px"><b>Plan</b>${plan.map(([k, v]) => `<div><div class="small" style="color:var(--primary);font-weight:700">${k}</div><div>${esc(v)}</div></div>`).join("")}</div>`;
+  h += `<div class="eyebrow" style="margin-top:6px">Habits for this goal</div>`;
+  if (!linked.length) h += hint("A goal moves forward through small daily actions. Build a habit for it, or link one you already have.");
+  for (const x of linked) h += `<button class="card row" style="--hc:${color(x.colorIndex)};text-align:left" data-act="open" data-id="${x.id}">${hicon(x.icon, "sm")}<b class="grow">${esc(x.name)}</b><span class="small muted">${S.inLast(x, 7, t)}/7 days</span></button>`;
+  if (open) h += `<div class="row"><button class="btn grow" data-act="goal-habit" data-id="${g.id}">Build a habit</button><button class="btn outline grow" data-act="goal-link" data-id="${g.id}"${data.habits.length ? "" : " disabled"}>Link a habit</button></div>`;
+  h += `<div class="eyebrow" style="margin-top:6px">Progress</div><div class="card stack" style="gap:8px">`;
+  if (g.progress.length > 1) { const r = g.progress.slice(-8); h += rateBars(r.map(e => e.score / 100), r.map(e => { const d = dateOf(e.day); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`; }), "var(--primary)", r.length - 1); }
+  if (open) h += `<div class="field"><div class="row"><span class="grow" style="color:var(--ink);font-weight:500">How far along am I?</span><b id="g-prog-v">${lastProg(g)}%</b></div><input type="range" min="0" max="100" step="5" value="${lastProg(g)}" id="g-prog" aria-label="Progress"></div><div><button class="btn" data-act="goal-prog" data-id="${g.id}">Save today's check</button></div><p class="small muted">Check once a week. People who record their progress reach their goals more often, more so when they share it with someone.</p>`;
+  h += `</div>`;
+  if (g.status === "active") h += `<div class="card stack" style="gap:6px"><b>Is it still yours?</b><div class="muted small">Goals change. If you're now doing this only out of guilt, or it's no longer reachable, letting it go and choosing a new goal is healthy, not failure.</div><div class="row"><button class="btn text" data-act="goal-edit" data-id="${g.id}">Re-rate my reasons</button><button class="btn text" data-act="goal-drop" data-id="${g.id}">Let it go</button></div></div>
+    <button class="btn block" data-act="goal-status" data-id="${g.id}" data-v="achieved">I achieved this goal</button>`;
+  if (!open) h += `<button class="btn outline block" data-act="goal-status" data-id="${g.id}" data-v="active">Work on it again</button>`;
+  return h + `<div><button class="btn danger-text" data-act="goal-del" data-id="${g.id}">Delete goal</button></div></main>`;
+}
+function viewGoalEdit() {
+  const g = ui.gdraft;
+  let h = bar("Edit goal", `<button class="btn text" data-act="ge-save">Save</button>`) + `<main class="stack">${gText(g, "title", "Goal")}${ui.err ? `<div class="err">${esc(ui.err)}</div>` : ""}
+    <div class="field"><span>Life area</span><div class="chips">${GOAL.areas.map(a => `<button class="pick${g.area === a ? " on" : ""}" data-act="ge-area" data-v="${esc(a)}">${esc(a)}</button>`).join("")}</div></div>`;
+  h += gRatings(g) + `<div class="card">${gSharpen(g)}</div><div class="card">${gWoop(g)}</div><button class="btn block" data-act="ge-save">Save goal</button></main>`;
+  return h;
+}
+function setGoalStatus(g, st) {
+  if (st === "active" && g.status !== "active" && data.goals.filter(x => x.status === "active").length >= GOAL.maxActive) { toast(`Work on ${GOAL.maxActive} goals at most. Finish or let one go first.`); return; }
+  const t = todayEpoch();
+  g.status = st; g.closedDay = st === "achieved" || st === "dropped" ? t : null;
+  if (st === "achieved") { g.progress = g.progress.filter(e => e.day !== t).concat([{ day: t, score: 100 }]); }
+  save(); render();
+  if (st === "achieved") celebrate("Goal achieved", g.title, "You did what you set out to do. Its habits can keep going on their own.");
+  if (st === "dropped") toast("Let go. Its habits stay; you can choose a new goal any time.");
+}
+/** Clicks for the goal screens; returns true when handled. */
+function goalClick(a, el, id) {
+  const gid = el.dataset.gid, gs = data.goals || (data.goals = []), goal = () => gs.find(x => x.id === id);
+  switch (a) {
+    case "gf-open": gfOpen(); return true;
+    case "gf-skip": ui.gf.step = 4; ui.err = ""; render(); window.scrollTo(0, 0); return true;
+    case "gf-prev": if (ui.gf.step > 0) { ui.gf.step--; ui.err = ""; render(); window.scrollTo(0, 0); } else { gfSave(false); pop(); } return true;
+    case "gf-next": {
+      const er = gfError(ui.gf.step, ui.gf.goals); if (er) { ui.err = er; render(); return true; }
+      ui.err = "";
+      if (ui.gf.step < GOAL.steps - 1) { ui.gf.step++; gfSave(false); render(); window.scrollTo(0, 0); }
+      else { gfSave(true); const names = ui.gf.goals.filter(g => g.status === "active").map(g => g.title).join(" · "); ui.stack[ui.stack.length - 1] = { r: "goals" }; render(); celebrate("Goals chosen", names, "Now give each goal a small daily habit."); }
+      return true;
+    }
+    case "gf-val": { const f = ui.gf.finder, v = el.dataset.v; f.values = f.values.includes(v) ? f.values.filter(x => x !== v) : f.values.length < GOAL.maxValues ? f.values.concat(v) : f.values; render(); return true; }
+    case "gf-area": ui.gf.area = ui.gf.area === el.dataset.v ? "" : el.dataset.v; render(); return true;
+    case "gf-add": { const i = document.getElementById("gf-cand"), v = i && i.value.trim(); if (!v || ui.gf.goals.length >= GOAL.maxCand) return true; ui.gf.goals.push(goalNorm({ title: v.slice(0, 120), area: ui.gf.area || "" })); render(); setTimeout(() => { const n = document.getElementById("gf-cand"); if (n) n.focus(); }); return true; }
+    case "gf-del": ui.gf.goals = ui.gf.goals.filter(g => g.id !== gid); render(); return true;
+    case "gf-idx": ui.gf.idx = +el.dataset.v; render(); window.scrollTo(0, 0); return true;
+    case "gc-ext": { const g = gFind(gid); if (g) { g.extrinsic = el.dataset.v === "1"; render(); } return true; }
+    case "gc-avoid": { const g = gFind(gid); if (g) { g.avoidance = el.dataset.v === "1"; render(); } return true; }
+    case "gc-dl": { const g = gFind(gid); if (g) { const d = +el.dataset.v; g.deadline = d ? g.createdDay + d : null; render(); } return true; }
+    case "gc-pick": { const g = gFind(gid); if (!g) return true; const act = ui.gf.goals.filter(x => x.status === "active").length;
+      if (g.status === "active") g.status = "idea"; else if (act < GOAL.maxActive) g.status = "active"; render(); return true; }
+    case "goal-open": push({ r: "goal", id }); return true;
+    case "goal-edit": { const g = goal(); if (g) { ui.gdraft = JSON.parse(JSON.stringify(g)); push({ r: "goaledit" }); } return true; }
+    case "ge-area": ui.gdraft.area = ui.gdraft.area === el.dataset.v ? "" : el.dataset.v; render(); return true;
+    case "ge-save": { const g = ui.gdraft; if (!g.title.trim()) { ui.err = "Give the goal a name."; render(); return true; }
+      for (const k of ["title", "specific", "stretch", "outcome", "obstacle", "plan"]) g[k] = g[k].trim();
+      const i = gs.findIndex(x => x.id === g.id); if (i >= 0) gs[i] = g; else gs.push(g); save(); pop(); return true; }
+    case "goal-status": { const g = goal(); if (g) setGoalStatus(g, el.dataset.v); return true; }
+    case "goal-drop": { const g = goal(); if (g) openModal({ title: "Let this goal go?", cancel: "Keep it", ok: "Let it go", body: `<p class="muted">It moves to "Achieved and let go", and its habits stay. Research on goal adjustment finds that letting go of goals that no longer fit, and finding new ones, is linked to better wellbeing.</p>`, run: () => setGoalStatus(g, "dropped") }); return true; }
+    case "goal-del": { const g = goal(); if (g) openModal({ title: "Delete this goal?", ok: "Delete", danger: true, body: `<p class="muted">The goal and its progress checks are removed. Its habits stay.</p>`, run: () => { data.goals = gs.filter(x => x.id !== g.id); tomb([g.id]); save(); ui.stack.pop(); } }); return true; }
+    case "goal-prog": { const g = goal(), i = document.getElementById("g-prog"); if (!g || !i) return true; const t = todayEpoch(), v = +i.value;
+      g.progress = g.progress.filter(e => e.day !== t).concat([{ day: t, score: v }]).sort((x, y) => x.day - y.day); save(); render(); toast(`Progress saved: ${v}%`); return true; }
+    case "goal-link": { const g = goal(); if (!g) return true;
+      openModal({ title: "Habits for this goal", ok: "Save", body: `<div class="stack" style="gap:8px">${data.habits.filter(h => h.graduatedDay == null).map(h => `<label class="row"><input type="checkbox" class="gl-hab" value="${h.id}"${g.habitIds.includes(h.id) ? " checked" : ""} style="width:20px;height:20px;accent-color:var(--primary)"><span>${esc(h.name)}</span></label>`).join("")}</div>`,
+        run: () => { const on = [...document.querySelectorAll(".gl-hab")].filter(c => c.checked).map(c => c.value), shown = data.habits.filter(h => h.graduatedDay == null).map(h => h.id);
+          g.habitIds = g.habitIds.filter(x => !shown.includes(x)).concat(on); save(); } }); return true; }
+    case "goal-habit": {
+      const g = goal(); if (!g) return true;
+      const active = data.habits.filter(h => h.graduatedDay == null).length;
+      if (active >= data.settings.focusLimit) { toast(`Focus on ${data.settings.focusLimit} habits at a time. Graduate one, or raise the limit in Profile.`); return true; }
+      ui.draft = Object.assign(blankHabit(data.habits.length), { goalDays: 66, obstacle: g.obstacle }); ui.draftGoal = g.id; ui.step = 0; ui.isNew = true; push({ r: "edit" }); return true;
+    }
+  }
+  return false;
+}
+/** Typing and sliders in the goal screens. */
+function goalInput(el) {
+  const rt = route().r;
+  if (rt !== "goalfind" && rt !== "goaledit" && !(rt === "goal" && el.id === "g-prog")) return false;
+  if (el.id === "g-prog") { const v = document.getElementById("g-prog-v"); if (v) v.textContent = el.value + "%"; return true; }
+  if (el.dataset.ff) {
+    const f = ui.gf.finder, k = el.dataset.ff; f[k] = el.type === "range" ? +el.value : el.value;
+    if (el.dataset.vid) { const v = document.getElementById(el.dataset.vid); if (v) v.textContent = el.value; }
+    if (k === "bestSelf" || k === "avoidFuture") { const w = document.getElementById("gf-words"); if (w) w.textContent = (f.bestSelf + " " + f.avoidFuture).split(/\s+/).filter(Boolean).length + " words"; }
+    return true;
+  }
+  if (el.dataset.fa) { const f = ui.gf.finder, a = el.dataset.fa; f.areas[a] = Object.assign({ importance: 5, living: 5 }, f.areas[a], { [el.dataset.fk]: +el.value }); const v = document.getElementById(el.dataset.vid); if (v) v.textContent = el.value; return true; }
+  if (el.dataset.gk) { const g = gFind(el.dataset.gid); if (!g) return true; const k = el.dataset.gk; g[k] = el.type === "range" ? +el.value : el.value;
+    const v = document.getElementById(`gv-${g.id}-${k}`); if (v) v.textContent = el.value; if (ui.err) { ui.err = ""; const er = document.querySelector(".err"); if (er) er.remove(); } return true; }
+  return false;
 }
 
 /* ---------- Profile ---------- */
@@ -1395,8 +1716,12 @@ function render() {
   else if (rt.r === "task") html = viewTask(rt);
   else if (rt.r === "focus") html = viewFocus(rt);
   else if (rt.r === "plan") html = viewPlan();
+  else if (rt.r === "goalfind") html = viewGoalFind();
+  else if (rt.r === "goals") html = viewGoals();
+  else if (rt.r === "goal") html = viewGoal(rt.id);
+  else if (rt.r === "goaledit") html = viewGoalEdit();
   else html = viewTab();
-  const key = rt.r + (rt.id || "") + (rt.r === "edit" ? ui.step : "") + ui.tab;
+  const key = rt.r + (rt.id || "") + (rt.r === "edit" ? ui.step : "") + (rt.r === "goalfind" ? ui.gf.step + "-" + (ui.gf.step === 5 ? ui.gf.idx : "") : "") + ui.tab;
   const fresh = lastKey !== key;
   const ae = document.activeElement, aid = ae && ae.id, sel = ae && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
   root.innerHTML = `<div class="${fresh ? "screen" + (ui.slide ? " from-" + ui.slide : "") : ""}">${html}</div>`;
@@ -1483,6 +1808,8 @@ document.addEventListener("click", e => {
   if (!el) return;
   if (el.dataset.act === "mclose" && e.target !== el && !e.target.closest('button[data-act="mclose"]')) return;
   const a = el.dataset.act, id = el.dataset.id, t = todayEpoch();
+  if (a === "back" && route().r === "goalfind") { gfSave(false); pop(); return; }
+  if (goalClick(a, el, id)) return;
   switch (a) {
     case "tab": ui.day = null; goTab(el.dataset.to); break;
     case "pickday": ui.day = +el.dataset.d === t ? null : +el.dataset.d; render(); break;
@@ -1540,7 +1867,7 @@ document.addEventListener("click", e => {
     case "new": {
       const active = data.habits.filter(h => h.graduatedDay == null).length;
       if (active >= data.settings.focusLimit) { toast(`Focus on ${data.settings.focusLimit} habits at a time. Graduate one, or raise the limit in Profile.`); break; }
-      ui.draft = Object.assign(blankHabit(data.habits.length), { goalDays: 66 }); ui.step = 0; ui.isNew = true; push({ r: "edit" }); break;
+      ui.draft = Object.assign(blankHabit(data.habits.length), { goalDays: 66 }); ui.draftGoal = null; ui.step = 0; ui.isNew = true; push({ r: "edit" }); break;
     }
     case "clear-samples": data.tasks = data.tasks.filter(x => !x.sample); data.wins = data.wins.filter(x => !x.sample); data.habits = data.habits.filter(h => !h.sample); data.reviews = []; data.settings.lastReviewDay = null; save(); toast("Samples cleared. Create your first habit."); break;
     case "icon": ui.draft.icon = el.dataset.v; render(); break;
@@ -1558,14 +1885,16 @@ document.addEventListener("click", e => {
       d.subtasks = d.subtasks.map(s => ({ id: s.id, title: s.title.trim() })).filter(s => s.title);
       const i = data.habits.findIndex(h => h.id === d.id);
       if (i >= 0) data.habits[i] = d; else data.habits.push(d);
+      // A habit built from a goal's page is linked to that goal.
+      if (ui.draftGoal) { const g = (data.goals || []).find(x => x.id === ui.draftGoal); if (g && !g.habitIds.includes(d.id)) g.habitIds.push(d.id); ui.draftGoal = null; }
       save(); const isNew = ui.isNew; pop();
       if (isNew) toast(`${d.name} added. Do the tiny version today.`);
       break;
     }
     case "edit": case "fix": {
-      ui.draft = JSON.parse(JSON.stringify(habit(id))); ui.step = a === "fix" ? +el.dataset.s : 0; ui.isNew = false; push({ r: "edit" }); break;
+      ui.draft = JSON.parse(JSON.stringify(habit(id))); ui.draftGoal = null; ui.step = a === "fix" ? +el.dataset.s : 0; ui.isNew = false; push({ r: "edit" }); break;
     }
-    case "del": { const h = habit(id); openModal({ title: `Delete ${h.name}?`, body: `<p class="muted">Its whole history will be removed. Graduating keeps the history instead.</p>`, ok: "Delete", danger: true, run: () => { data.habits = data.habits.filter(x => x.id !== h.id); tomb([h.id]); save(); ui.stack = []; } }); break; }
+    case "del": { const h = habit(id); openModal({ title: `Delete ${h.name}?`, body: `<p class="muted">Its whole history will be removed. Graduating keeps the history instead.</p>`, ok: "Delete", danger: true, run: () => { data.habits = data.habits.filter(x => x.id !== h.id); (data.goals || []).forEach(g => { g.habitIds = g.habitIds.filter(x => x !== h.id); }); tomb([h.id]); save(); ui.stack = []; } }); break; }
     case "bad-new": openModal({ title: "Break a habit", ok: "Save", body: badForm(), run: () => {
       const v = idq => (document.getElementById(idq) || {}).value || "", name = v("bh-name").trim(); if (!name) return;
       const quit = v("bh-quit") === "1", base = Math.max(1, Math.round(+v("bh-base") || 1));
@@ -1614,22 +1943,24 @@ document.addEventListener("click", e => {
       catch { toast("Backup not saved."); }
     })(); break;
     case "import": doImport(document.getElementById("s-paste").value); break;
-    case "reset": openModal({ title: "Clear all habits?", body: `<p class="muted">This removes every habit, log and review. Save a backup first if you might want them.</p>`, ok: "Clear", danger: true, run: () => { tomb(data.habits.map(x => x.id).concat(data.tasks.map(x => x.id))); data.habits = []; data.reviews = []; data.tasks = []; data.wins = []; data.focus = null; data.settings.lastReviewDay = null; save(); ui.tab = "today"; } }); break;
+    case "reset": openModal({ title: "Clear all habits?", body: `<p class="muted">This removes every habit, log and review. Save a backup first if you might want them.</p>`, ok: "Clear", danger: true, run: () => { tomb(data.habits.map(x => x.id).concat(data.tasks.map(x => x.id), (data.goals || []).map(x => x.id))); data.habits = []; data.reviews = []; data.tasks = []; data.goals = []; data.finder = null; data.wins = []; data.focus = null; data.settings.lastReviewDay = null; save(); ui.tab = "today"; } }); break;
     case "wipe": openModal({ title: "Delete my data?", body: `<p class="muted">Every habit, log, review and setting is deleted from ${store.mode === "db" ? "your account and " : ""}this browser. This can't be undone.</p>`, ok: "Delete", danger: true, run: async () => {
       try { localStorage.removeItem(LOCAL_KEY); } catch {}
       if (store.ref) { try { await store.ref.delete(); } catch {} }
       if (SYNC.user) { try { await SYNC.fb.F.deleteDoc(SYNC.ref); } catch {} syncSignOut(); }
-      data = { habits: [], settings: defaultSettings(), reviews: [], tasks: [], wins: [], focus: null, deleted: [] }; applyTheme(); ui.tab = "today"; ui.stack = []; render(); toast("Your data was deleted");
+      data = { habits: [], settings: defaultSettings(), reviews: [], tasks: [], wins: [], focus: null, deleted: [], badHabits: [], goals: [], finder: null }; applyTheme(); ui.tab = "today"; ui.stack = []; render(); toast("Your data was deleted");
     } }); break;
   }
 });
 document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target && e.target.id === "gf-cand") { e.preventDefault(); const b = document.querySelector('[data-act="gf-add"]'); if (b) b.click(); return; }
   if (e.key === "Enter" && e.target && e.target.id === "tk-step") { e.preventDefault(); const b = document.querySelector('[data-act="tstep-add"]'); if (b) b.click(); return; }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches('.habit[role="button"]')) { e.preventDefault(); e.target.click(); }
   if (e.key === "Escape" && (ui.modal || ui.celebrate)) { ui.modal = null; ui.celebrate = null; render(); }
 });
 document.addEventListener("input", e => {
   const el = e.target;
+  if (goalInput(el)) return;
   if (ui.draft && route().r === "edit") {
     if (el.dataset.field === "time") { const [h, m] = el.value.split(":").map(Number); if (!isNaN(h)) { ui.draft.reminderHour = h; ui.draft.reminderMinute = m || 0; } }
     else if (el.dataset.field) ui.draft[el.dataset.field] = el.value;
@@ -1652,6 +1983,9 @@ document.addEventListener("input", e => {
   if (el.id === "s-paste") ui.importText = el.value;
 });
 document.addEventListener("change", e => {
+  // A slider let go in the goal questionnaire: redraw so the verdicts below it follow.
+  const rr = route().r;
+  if ((rr === "goalfind" || rr === "goaledit") && e.target.type === "range") { render(); return; }
   if (e.target.id === "s-file" && e.target.files[0]) { const fr = new FileReader(); fr.onload = () => doImport(String(fr.result)); fr.readAsText(e.target.files[0]); }
 });
 function doImport(text) {
