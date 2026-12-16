@@ -231,6 +231,11 @@ button.wd.today:hover { background: var(--primary-soft) }
 @keyframes slideL { from { opacity: 0; transform: translateX(-28px) } to { opacity: 1; transform: none } }
 .tree-box { border-radius: var(--r-md); overflow: hidden }
 .tree-box canvas { display: block; width: 100%; height: auto; aspect-ratio: 360 / 300 }
+.garden { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none }
+.garden::-webkit-scrollbar { display: none }
+.garden-tree { flex: 0 0 150px; scroll-snap-align: start; text-align: left; padding: 10px; display: flex; flex-direction: column; gap: 6px }
+.garden.few .garden-tree { flex: 1 1 0; max-width: calc(50% - 5px) }
+.gt-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .swatch { display: inline-flex; align-items: center; gap: 7px }
 .swatch i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12) }
 .tab.on .pill { background: var(--primary-soft); color: var(--on-primary-soft) }
@@ -985,6 +990,15 @@ function badForm() {
     <p class="small muted">Cutting down lowers the daily limit a little every week for 6 weeks. Add the trigger and other details in the phone app.</p>`;
 }
 
+/** A row of habit trees on Today: the habit page's tree, small, one per active habit. Tap to open the habit. */
+function gardenRow(active, t) {
+  const cards = active.map(h => {
+    const goal = h.goalDays || data.settings.treeGoal, steps = S.growth(h, t, data.settings.treeBack, goal), st = TREE.stageOf(steps / goal);
+    return `<button class="card garden-tree" data-act="open" data-id="${h.id}" style="--hc:${color(h.colorIndex)}"><div class="tree-box"><canvas class="tree" data-key="g-${h.id}" data-f="${steps / goal}" width="360" height="300" role="img" aria-label="${esc(h.name)} tree: ${st[0]}, step ${steps} of ${goal}"></canvas></div>
+      <b class="gt-name">${esc(h.name)}</b><div class="row small"><span class="grow muted">${st[0]}</span><b style="color:var(--hc)">${steps}/${goal}</b></div></button>`;
+  }).join("");
+  return `<div class="eyebrow" style="padding:0 4px">Your habit trees</div><div class="garden${active.length <= 2 ? " few" : ""}">${cards}</div>`;
+}
 function viewToday() {
   const t = todayEpoch(), d = new Date();
   const mon = mondayOf(t);
@@ -1005,6 +1019,7 @@ function viewToday() {
     html += `<div class="prog"><div class="row" style="gap:8px"><b class="grow">${!planned.length ? "Rest day" : all ? (isToday ? "All done today" : "All done") : `${done} of ${planned.length} done${isToday ? " today" : ""}`}</b><span class="small muted">${!planned.length ? "Nothing planned" : all ? "Rest well" : "The tiny version counts"}</span></div><div class="bar-track"><div class="bar-fill${all ? " full" : ""}" style="width:${(frac * 100).toFixed(1)}%"></div></div></div>`;
   }
   html += `</div>`;
+  if (active.length) html += gardenRow(active, t);
   if (!isToday) html += `<div class="row" style="padding:0 4px"><b class="grow">Checking in for ${day === t - 1 ? "yesterday" : `${WDAYS[wdi(day)]} ${dateOf(day).getUTCDate()} ${MONTHS[dateOf(day).getUTCMonth()]}`}</b><button class="btn text" data-act="pickday" data-d="${t}">Back to today</button></div>`;
   if (isToday) html += planCards(t);
   if (active.length) {
