@@ -36,6 +36,10 @@
 :root[data-accent="3"] { --primary: light-dark(#A8476A, #F2B3C6); --on-primary: light-dark(#FFFFFF, #4A1027); --primary-soft: light-dark(#F9DEE6, #6E2A44); --on-primary-soft: light-dark(#3D1022, #F9DEE6) }
 :root[data-accent="4"] { --primary: light-dark(#8A6410, #EBC56F); --on-primary: light-dark(#FFFFFF, #3A2900); --primary-soft: light-dark(#F5E6BF, #5A4000); --on-primary-soft: light-dark(#2E2000, #F5E6BF) }
 :root[data-accent="5"] { --primary: light-dark(#4B5B73, #B8C4D8); --on-primary: light-dark(#FFFFFF, #1C2636); --primary-soft: light-dark(#DEE4EE, #344054); --on-primary-soft: light-dark(#18212F, #DEE4EE) }
+/* Ensō: the logo's own ink, paper and gold. */
+:root[data-accent="6"] { --primary: light-dark(#22253A, #EDE6D3); --on-primary: light-dark(#F7F3EA, #22253A); --primary-soft: light-dark(#EFE3C4, #3B3A45); --on-primary-soft: light-dark(#22253A, #F7F3EA);
+  --bg: light-dark(#F7F3EA, #14151F); --surface: light-dark(#FFFDF8, #1E202D); --surface-2: light-dark(#F1ECE0, #232533); --surface-3: light-dark(#E6DFCF, #323446); --line: light-dark(#DFD8C7, #3A3B48);
+  --ink: light-dark(#22253A, #F3EEE1); --muted: light-dark(#625D52, #B9B4A6); --gold: light-dark(#C9962E, #E6BE6A) }
 /* Everything that isn't a habit's own colour, a celebration (gold) or a warning to delete (red) follows the theme colour. */
 :root:root:root { --teal: var(--primary); --warn: var(--primary); accent-color: var(--primary) }
 
@@ -161,14 +165,20 @@ button.card { text-align: left; width: 100%; font: inherit; color: inherit }
 .check { width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0; background: transparent; position: relative; flex: none; transition: transform .16s var(--ease) }
 .check:active { transform: scale(.94) }
 .check svg { width: 56px; height: 56px; overflow: visible; display: block }
-.check .o { fill: none; stroke: var(--line); stroke-width: 3 }
-.check.on .o { stroke: var(--hc) }
-.check .f { fill: var(--hc); transform-origin: 28px 28px; transform: scale(0) }
-.check.on .f { transform: scale(1) }
-.check .tk { fill: none; stroke: #fff; stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1 }
-.check.on .tk { stroke-dashoffset: 0 }
-.check.pop .f { animation: fill .28s var(--ease) both }
-.check.pop .tk { animation: draw .22s .12s var(--ease) both }
+.check .o { fill: none; stroke: color-mix(in oklab, var(--muted) 45%, var(--line)); stroke-width: 4.5 }
+.check .f { fill: var(--hc); opacity: 0 }
+.check.on .o { opacity: 0 }
+.check.on .f { opacity: .14 }
+/* A finished habit: the logo's brush ensō in the habit's colour, with the gold tick. It paints itself on check-in. */
+.check .enso .ring-p { stroke: var(--hc) }
+.check .enso .tick-p { stroke: #C9962E }
+.ck.drawin .ring-p, .ck.drawin .tick-p { stroke-dasharray: 1; animation: drawr var(--t) var(--d) linear both }
+.check.pop .o { animation: hide .5s ease both }
+@keyframes hide { from { opacity: 1 } to { opacity: 0 } }
+.check.pop .f { animation: soften .6s var(--ease) both }
+@keyframes soften { from { opacity: 0 } to { opacity: .14 } }
+.logo-sw { display: grid; place-items: center; width: 100%; height: 100% }
+.logo-sw .enso .ring-p { stroke: #22253A } .logo-sw .enso .tick-p { stroke: #C9962E }
 .burst { position: absolute; inset: 0; pointer-events: none }
 .burst i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--hc); animation: fly .5s var(--ease) both }
 .burst b { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--hc); animation: ripple .5s var(--ease) both }
@@ -241,10 +251,8 @@ button.wd.today:hover { background: var(--primary-soft) }
 .tab.on svg { transform: scale(1.34) }
 .tab .pill { transition: background .25s, width .28s var(--ease), height .28s var(--ease) }
 .tab.on .pill { width: 68px; height: 36px; border-radius: 18px }
-.screen.from-right { animation: slideR .28s var(--ease) }
-.screen.from-left { animation: slideL .28s var(--ease) }
-@keyframes slideR { from { opacity: 0; transform: translateX(28px) } to { opacity: 1; transform: none } }
-@keyframes slideL { from { opacity: 0; transform: translateX(-28px) } to { opacity: 1; transform: none } }
+@keyframes slideR { from { opacity: 0; transform: translateX(40px) } to { opacity: 1; transform: none } }
+@keyframes slideL { from { opacity: 0; transform: translateX(-40px) } to { opacity: 1; transform: none } }
 .tree-box { border-radius: var(--r-md); overflow: hidden }
 .tree-box canvas { display: block; width: 100%; height: auto; aspect-ratio: 360 / 300 }
 .garden { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none }
@@ -257,9 +265,13 @@ button.wd.today:hover { background: var(--primary-soft) }
 .tab.on .pill { background: var(--primary-soft); color: var(--on-primary-soft) }
 
 .toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--nav-h) + 86px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); background: var(--ink); color: var(--bg); padding: 12px 16px; border-radius: 14px; font-size: 14px; font-weight: 500; animation: rise .25s ease-out }
+.toast.still { animation: none }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px) } to { opacity: 1; transform: translate(-50%, 0) } }
 
-.screen { animation: enter .24s var(--ease) }
+.screen { animation: fade .26s ease both }
+/* Only the content glides (not the wrapper), so fixed bars stay still. */
+.screen.from-right > main, .screen.from-right > .page-h { animation: slideR .36s cubic-bezier(.2, .7, .2, 1) both }
+.screen.from-left > main, .screen.from-left > .page-h { animation: slideL .36s cubic-bezier(.2, .7, .2, 1) both }
 @keyframes enter { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 
 .empty { text-align: center; padding: 28px 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 10px }
@@ -570,7 +582,7 @@ const CFG = {
   ],
   milestones: [1, 7, 21, 30, 66, 100, 200, 365, 500, 1000],
   colors: ["#4F5FB5", "#2F8F83", "#C9743F", "#B8587A", "#5F8F4E", "#7A62A8", "#3F86B8", "#B08A2E", "#5F6F86", "#C7645A"],
-  accents: [["Indigo", "#3949AB", "#B4BEFF"], ["Teal", "#0F766E", "#7FD6C9"], ["Forest", "#3F7A45", "#A3D6A0"], ["Rose", "#A8476A", "#F2B3C6"], ["Sand", "#8A6410", "#EBC56F"], ["Slate", "#4B5B73", "#B8C4D8"]],
+  accents: [["Indigo", "#3949AB", "#B4BEFF"], ["Teal", "#0F766E", "#7FD6C9"], ["Forest", "#3F7A45", "#A3D6A0"], ["Rose", "#A8476A", "#F2B3C6"], ["Sand", "#8A6410", "#EBC56F"], ["Slate", "#4B5B73", "#B8C4D8"], ["Ensō", "#22253A", "#EDE6D3", "logo"]],
   icons: [["spark","Spark"],["book","Read"],["fitness","Exercise"],["walk","Walk"],["water","Water"],["mind","Mindful"],["sleep","Sleep"],["write","Write"],["food","Food"],["music","Music"],["leaf","Nature"],["money","Money"],["heart","Health"],["study","Study"],["work","Work"],["art","Art"],["code","Code"],["language","Language"],["bike","Cycle"],["swim","Swim"],["pet","Pet"],["home","Home"],["sun","Morning"],["family","Family"]],
   ranks: [
     [0, "Seed", "The first repetitions build the most strength."],
@@ -673,7 +685,9 @@ const BRUSH = (() => {
     const a = run[0][0], z = run[run.length - 1][0];
     return `<path class="${cls}" pathLength="1" d="${d}" stroke-width="${(b.lw * 100).toFixed(2)}" stroke-opacity="${b.a.toFixed(2)}" style="--d:${(t0 + a * dur).toFixed(2)}s;--t:${Math.max(.05, (z - a) * dur).toFixed(2)}s"/>`;
   }).join("")).join("");
-  return { svg: paths(enso(), "ring-p", .1, .9) + paths(tick(), "tick-p", 1.0, .32) };
+  return { svg: paths(enso(), "ring-p", .1, .9) + paths(tick(), "tick-p", 1.0, .32),
+    // Fewer bristles, for the small ensō on every habit card.
+    small: paths(enso(11, 72, 22), "ring-p", 0, .6) + paths(tick(5, 12), "tick-p", .5, .26) };
 })();
 const enso = (size, draw) => `<svg class="enso${draw ? " drawin" : ""}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">${BRUSH.svg}</svg>`;
 /** "Ensō Habits" in brush lettering; with draw, it writes itself in after the ensō (like the app). */
@@ -1122,8 +1136,10 @@ function midHtml() {
   return `<button class="mid-add${ui.addOpen ? " open" : ""}" data-act="add-toggle" aria-label="New habit or task" aria-expanded="${!!ui.addOpen}">${I.plus}</button>${menu}`;
 }
 function setAddMenu(open) { ui.addOpen = open; const m = document.querySelector(".tabbar .mid"); if (m) m.innerHTML = midHtml(); }
-function push(r) { ui.stack.push(r); ui.err = ""; render(); window.scrollTo(0, 0); }
-function pop() { ui.stack.pop(); ui.err = ""; render(); window.scrollTo(0, 0); }
+/** Scroll position of each screen below the open one, so going back returns to the same place. */
+const scrolls = [];
+function push(r) { scrolls[ui.stack.length] = window.scrollY; ui.slide = "right"; ui.stack.push(r); ui.err = ""; render(); window.scrollTo(0, 0); }
+function pop() { ui.slide = "left"; ui.stack.pop(); ui.err = ""; render(); window.scrollTo(0, scrolls[ui.stack.length] || 0); }
 function goTab(t) { const a = TABS.findIndex(x => x[0] === ui.tab), b = TABS.findIndex(x => x[0] === t); ui.slide = b > a ? "right" : b < a ? "left" : null; ui.tab = t; ui.stack = []; render(); window.scrollTo(0, 0); }
 // Swipe left or right anywhere on a main screen to move between the four sections.
 let swipe = null;
@@ -1135,7 +1151,7 @@ document.addEventListener("touchend", e => {
   if (i >= 0 && i < TABS.length) goTab(TABS[i][0]);
 }, { passive: true });
 let toastUndo = null;
-function toast(msg, undo) { ui.toast = msg; toastUndo = undo || null; render(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast = null; toastUndo = null; render(); }, undo ? 4500 : 3200); }
+function toast(msg, undo) { ui.toast = msg; ui.toastNew = true; toastUndo = undo || null; render(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast = null; toastUndo = null; render(); }, undo ? 4500 : 3200); }
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const habit = id => data.habits.find(h => h.id === id);
 const AVATARS = {
@@ -1399,7 +1415,7 @@ function habitCard(h, t, isToday) {
         <div class="meta num">${rest && S.weekMet(h, t) ? `This week's target met · ${S.daysLabel(h)}` : rest ? `Rest day · ${S.daysLabel(h)}` : `${h.perWeek > 0 ? `${S.weekDone(h, mondayOf(t))} of ${h.perWeek} this week · ` : ""}${S.inLast(h, 30, now)}/${S.window(h, 30, now)} days · ${S.rank(n)[1]}`}</div></div>
       <button class="check${done ? " on" : ""}${pop ? " pop" : ""}" data-act="check" data-id="${h.id}" role="checkbox" aria-checked="${done}" aria-label="${done ? "Undo " : "Mark done: "}${esc(h.name)}">
         <span class="burst">${burst}</span>
-        <svg viewBox="0 0 56 56"><circle class="o" cx="28" cy="28" r="25"/><circle class="f" cx="28" cy="28" r="26.5"/><path class="tk" pathLength="1" d="M17.4 28 L25.2 35.6 L38.6 20.4"/></svg>
+        <svg class="ck${pop ? " drawin" : ""}" viewBox="0 0 100 100"><circle class="o" cx="50" cy="50" r="45"/><circle class="f" cx="50" cy="50" r="36"/>${done ? `<g class="enso">${BRUSH.small}</g>` : ""}</svg>
       </button></div>
     ${steps ? `<button class="steps-head" data-act="toggle-steps" data-id="${h.id}" aria-expanded="${open}"><div class="grow"><div class="steps-bar">${h.subtasks.map((_, i) => `<i class="${i < sd ? "on" : ""}"></i>`).join("")}</div><div class="small muted" style="margin-top:6px;font-weight:600">${sd} of ${steps} steps</div></div>${I.chev}</button>
       <div class="steps${open ? " open" : ""}"><div>${h.subtasks.map(s => stepRow(h, t, s)).join("")}</div></div>` : ""}
@@ -1921,7 +1937,7 @@ function viewProfile() {
       <div class="chips">${FONTS.map(([k, l, f]) => `<button class="pick${s.fontChoice === k ? " on" : ""}" data-act="font" data-v="${k}" style="font-family:${f.replace(/"/g, "'")}">${l}</button>`).join("")}</div>
       <div class="small muted">Easy to read uses Atkinson Hyperlegible, designed for low vision and dyslexia.</div></div>
     <div class="card stack" style="gap:10px"><div class="eyebrow" style="color:var(--primary)">Appearance</div>${seg("themeMode", ["System", "Light", "Dark"])}
-      <div class="field"><span>Theme colour</span><div class="accents">${CFG.accents.map((a, i) => `<button class="${(+s.accent || 0) === i ? "on" : ""}" data-act="accent" data-i="${i}" aria-pressed="${(+s.accent || 0) === i}"><i style="--c:light-dark(${a[1]}, ${a[2]})"></i>${a[0]}</button>`).join("")}</div></div></div>
+      <div class="field"><span>Theme colour</span><div class="accents">${CFG.accents.map((a, i) => `<button class="${(+s.accent || 0) === i ? "on" : ""}" data-act="accent" data-i="${i}" aria-pressed="${(+s.accent || 0) === i}"><i style="--c:${a[3] ? "#F7F3EA" : `light-dark(${a[1]}, ${a[2]})`}">${a[3] ? `<span class="logo-sw">${enso(28, false)}</span>` : ""}</i>${a[0]}</button>`).join("")}</div></div></div>
     <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--primary)">Habit tree</div>
       <div class="tree-box"><canvas class="tree" data-key="preview" data-f="${ui.treePrev == null ? .95 : ui.treePrev}" width="360" height="300" role="img" aria-label="Preview of your habit tree"></canvas></div>
       <div class="chips">${[["Growing", .4], ["In bloom", .84], ["Fruit", .95], ["Goal reached", 1]].map(([l, f]) => `<button class="pick${(ui.treePrev == null ? .95 : ui.treePrev) === f ? " on" : ""}" data-act="treeprev" data-v="${f}">${l}</button>`).join("")}</div>
@@ -1963,7 +1979,7 @@ function paintTrees(now) {
 /* ---------- Overlays ---------- */
 function viewLayer() {
   let html = "";
-  if (ui.toast) html += `<div class="toast" role="status"><span>${esc(ui.toast)}</span>${toastUndo ? `<button data-act="undo">Undo</button>` : ""}</div>`;
+  if (ui.toast) { html += `<div class="toast${ui.toastNew ? "" : " still"}" role="status"><span>${esc(ui.toast)}</span>${toastUndo ? `<button data-act="undo">Undo</button>` : ""}</div>`; ui.toastNew = false; }
   if (ui.modal) {
     const m = ui.modal;
     html += `<div class="modal-wrap" data-act="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(m.title)}" data-stop="1"><h2>${esc(m.title)}</h2>${m.body}<div class="acts"><button class="btn text" data-act="mclose">${esc(m.cancel || "Cancel")}</button>${m.ok ? `<button class="btn ${m.danger ? "danger-text" : "text"}" data-act="mok" style="font-weight:800">${esc(m.ok)}</button>` : ""}</div></div></div>`;
@@ -2063,7 +2079,7 @@ function celebrate(h, n, l) { ui.celebrate = { h, n, l }; render(); clearTimeout
 /* ===================== Actions ===================== */
 function afterLog(h, before) {
   const n = S.total(h);
-  if (n > before && CFG.milestones.includes(n)) setTimeout(() => celebrate(n === 1 ? "First check-in" : `${n} days`, h.name, milestoneLine(n)), 650);
+  if (n > before && CFG.milestones.includes(n)) setTimeout(() => celebrate(n === 1 ? "First check-in" : `${n} days`, h.name, milestoneLine(n)), 900);
 }
 function setLog(h, day, lvl) {
   const before = S.total(h);
