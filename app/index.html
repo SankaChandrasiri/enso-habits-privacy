@@ -909,7 +909,7 @@ const blankHabit = (i = 0) => ({ id: uid(), name: "", identity: "", anchor: "", 
 // Journey lengths from habit-formation research: Lally et al. 2010 (median 66 days, range 18-254) and
 // Singh et al. 2024 (medians 59-66 days, means 106-154, range 4-335). Same as the Android app's AppConfig.JOURNEYS.
 const JOURNEYS = [[66, "66 days", "The typical time in studies. A good start for most habits."], [100, "100 days", "Closer to the average once slower habits are counted. Good for exercise or harder changes."], [254, "254 days", "The slowest case in the main study. For a big change, or if earlier tries didn't stick."]];
-const defaultSettings = () => ({ userName: "", avatarIcon: "", avatarColor: -1, focusLimit: CFG.focusLimit, celebration: 1, haptics: true, taperReminders: true, dynamicColor: false, themeMode: 0, accent: 0, treeGoal: 1000, treeShape: "Round", treeLeaf: "Sage", treeFlower: "Pink", treeFruit: "Apple", treeBack: true, planReminderOn: false, planHour: 20, planMinute: 30, focusMinutes: 25, breakMinutes: 5, closedDay: null, lastReviewDay: null, onboarded: true, fontChoice: "default", coachOn: true, briefOn: true, briefHour: 7, briefMinute: 30, briefHiddenDay: null });
+const defaultSettings = () => ({ userName: "", avatarIcon: "", avatarColor: -1, focusLimit: CFG.focusLimit, celebration: 1, haptics: true, taperReminders: true, dynamicColor: false, themeMode: 0, accent: 6, treeGoal: 1000, treeShape: "Round", treeLeaf: "Sage", treeFlower: "Pink", treeFruit: "Apple", treeBack: true, planReminderOn: false, planHour: 20, planMinute: 30, focusMinutes: 25, breakMinutes: 5, closedDay: null, lastReviewDay: null, onboarded: true, fontChoice: "default", coachOn: true, briefOn: true, briefHour: 7, briefMinute: 30, briefHiddenDay: null });
 
 function sampleData() {
   const t = todayEpoch();
@@ -938,6 +938,8 @@ function sampleData() {
 
 function normalize(o) {
   const st = Object.assign(defaultSettings(), o && o.settings || {});
+  // Ensō is the theme for new people; anyone with saved settings keeps the colours they had.
+  if (o && o.settings && o.settings.accent == null) st.accent = 0;
   if (![66, 100, 365, 1000].includes(+st.treeGoal)) st.treeGoal = 1000; else st.treeGoal = +st.treeGoal;
   for (const [k, table] of [["treeShape", TREE.SHAPES], ["treeLeaf", TREE.LEAVES], ["treeFlower", TREE.FLOWERS], ["treeFruit", TREE.FRUITS]]) if (!table[st[k]]) st[k] = Object.keys(table)[0];
   st.treeBack = st.treeBack !== false;
