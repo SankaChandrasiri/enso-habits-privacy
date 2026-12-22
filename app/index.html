@@ -7,7 +7,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Shippori+Mincho:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Shippori+Mincho:wght@600;700&family=Kaushan+Script&family=Varela+Round&family=PT+Serif:wght@400;700&family=Patrick+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
 /* Layout: one phone-width app column; white cards on a cool grey ground; bottom tab bar; floating "New habit" button above it. */
 :root {
@@ -259,8 +259,24 @@ button.wd.today:hover { background: var(--primary-soft) }
 .enso .ring-p, .enso .tick-p { fill: none; stroke-linecap: round; stroke-linejoin: round }
 .enso .ring-p { stroke: var(--primary) }
 .enso .tick-p { stroke: var(--gold) }
-.enso.drawin .ring-p { stroke-dasharray: 1; animation: drawr .9s .1s var(--ease) both }
-.enso.drawin .tick-p { stroke-dasharray: 1; animation: drawr .28s .95s var(--ease) both }
+/* Brush draw-in: each bristle run draws at the moment its part of the stroke is made (--d delay, --t length). */
+.enso.drawin .ring-p, .enso.drawin .tick-p { stroke-dasharray: 1; animation: drawr var(--t) var(--d) linear both }
+.wordmark { font-family: "Kaushan Script", cursive; line-height: .95; display: inline-flex; flex-direction: column; color: var(--ink) }
+.wordmark small { font-size: .6em; margin-left: .08em }
+.wordmark .wm-o { position: relative }
+.wordmark .wm-o::after { content: ""; position: absolute; left: .14em; right: .1em; top: .18em; height: .075em; border-radius: .05em; background: currentColor; clip-path: polygon(0 0, 100% 25%, 100% 75%, 0 100%) }
+.wordmark.drawin { animation: write .9s 1.35s cubic-bezier(.4, 0, .2, 1) both }
+@keyframes write { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
+.brief { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.brief ul { margin: 8px 0 10px 18px; padding: 0; display: grid; gap: 4px }
+.brief-mark { display: grid }
+.chat .bub { max-width: 82%; padding: 10px 14px; border-radius: 18px 18px 18px 4px; background: var(--surface); box-shadow: 0 1px 0 rgba(0,0,0,.04) }
+.chat .bub.me { align-self: flex-end; border-radius: 18px 18px 4px 18px; background: var(--primary); color: #fff }
+.chat .bub .btn { margin-top: 8px }
+.chat-bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); display: grid; gap: 8px; max-width: 640px; margin: 0 auto; border-top: 1px solid var(--line) }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none }
+.chips.scroll::-webkit-scrollbar { display: none }
+.chips.scroll .pick { flex: 0 0 auto }
 @keyframes drawr { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
 
 /* Forms */
@@ -609,7 +625,185 @@ const I = {
   way: '<svg viewBox="0 0 24 24"><path d="M17.1 5.9A8 8 0 1 0 19.5 14.7"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
   profile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
 };
-const enso = (size, draw) => `<svg class="enso${draw ? " drawin" : ""}" width="${size}" height="${size}" viewBox="22 22 64 64" aria-hidden="true"><path class="ring-p" pathLength="1" stroke-width="6.5" d="M67.5,37.9 A21,21 0 1,0 73.7,61.2"/><path class="tick-p" pathLength="1" stroke-width="6.5" d="M45,54 L51.5,60.5 L63,47.5"/></svg>`;
+/* ---------- Brush logo (logo A): same seeded brush as the phone app (BrushMark.kt) and the icons ---------- */
+const BRUSH = (() => {
+  const rng = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
+  function enso(seed = 11, steps = 180, n = 64) {
+    const R = rng(seed), cx = .5, cy = .5, r = .5 * 120 / 172, w = .5 * 52 / 172, start = -2.35, sweep = -5.05;
+    const br = [...Array(n)].map((_, i) => ({ o: i / (n - 1) - .5, ink: .66 + R() * .5, j: (R() - .5) * .06, wt: .6 + R() * .8, runs: [[]] }));
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps, ang = start + sweep * t;
+      const width = w * (t < .06 ? .55 + .45 * t / .06 : 1 - .62 * Math.pow((t - .06) / .94, 1.6));
+      const rr = r + w * .06 * Math.sin(9 * t);
+      for (const b of br) {
+        if (t > b.ink) continue;
+        if (t > b.ink - .07 && R() < .3) { if (b.runs[b.runs.length - 1].length) b.runs.push([]); continue; }
+        const off = (b.o + b.j) * width;
+        b.runs[b.runs.length - 1].push([t, cx + Math.cos(ang) * (rr + off), cy + Math.sin(ang) * (rr + off)]);
+      }
+    }
+    return br.map(b => ({ lw: w / n * 1.7 * b.wt, a: Math.min(1, .62 + .38 * b.wt / 1.4), runs: b.runs.filter(r => r.length >= 2) }));
+  }
+  function tick(seed = 5, n = 26) {
+    const R = rng(seed), s = .5 * 108 / 172, x0 = .5 - .5 * 52 / 172, y0 = .5 - .5 * 58 / 172;
+    const pts = [[0, .52], [.34, .86], [1, .02]], path = [];
+    [[pts[0], pts[1], .35], [pts[1], pts[2], .65]].forEach(([p, q, ln], seg) => {
+      const steps = Math.floor(60 * ln);
+      for (let k = 0; k <= steps; k++) { const u = k / steps, g = (seg ? .35 : 0) + ln * u; path.push([g, x0 + s * (p[0] + (q[0] - p[0]) * u), y0 + s * (p[1] + (q[1] - p[1]) * u)]); }
+    });
+    return [...Array(n)].map((_, i) => {
+      const o = i / (n - 1) - .5, end = .72 + R() * .35, run = [];
+      for (const [g, x, y] of path) { if (g > end) break; const width = s * (g < .12 ? .12 + .12 * g / .12 : .24 * (1 - .78 * (g - .12) / .88)); run.push([g, x + o * width * .55, y + o * width * .85]); }
+      return { lw: s * .24 / n * 1.9, a: .9, runs: [run] };
+    });
+  }
+  // Each run becomes one SVG path that draws itself in at the time its part of the brush stroke is made.
+  const paths = (bristles, cls, t0, dur) => bristles.map(b => b.runs.map(run => {
+    const pts = run.filter((_, i) => i % 2 === 0 || i === run.length - 1);
+    const d = "M" + pts.map(([, x, y]) => `${(x * 100).toFixed(1)} ${(y * 100).toFixed(1)}`).join("L");
+    const a = run[0][0], z = run[run.length - 1][0];
+    return `<path class="${cls}" pathLength="1" d="${d}" stroke-width="${(b.lw * 100).toFixed(2)}" stroke-opacity="${b.a.toFixed(2)}" style="--d:${(t0 + a * dur).toFixed(2)}s;--t:${Math.max(.05, (z - a) * dur).toFixed(2)}s"/>`;
+  }).join("")).join("");
+  return { svg: paths(enso(), "ring-p", .1, .9) + paths(tick(), "tick-p", 1.0, .32) };
+})();
+const enso = (size, draw) => `<svg class="enso${draw ? " drawin" : ""}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">${BRUSH.svg}</svg>`;
+/** "Ensō Habits" in brush lettering; with draw, it writes itself in after the ensō (like the app). */
+const wordmark = (px, draw) => `<span class="wordmark${draw ? " drawin" : ""}" style="font-size:${px}px" role="img" aria-label="Ensō Habits"><span aria-hidden="true">Ens<span class="wm-o">o</span></span><small aria-hidden="true">Habits</small></span>`;
+
+/* ---------- Fonts (Profile → Font): same choices as the phone app ---------- */
+const FONTS = [["default", "Default", '"Manrope", system-ui, sans-serif'], ["rounded", "Rounded", '"Varela Round", system-ui, sans-serif'],
+  ["serif", "Serif", '"PT Serif", Georgia, serif'], ["hand", "Handwritten", '"Patrick Hand", system-ui, sans-serif'], ["easy", "Easy to read", '"Atkinson Hyperlegible", system-ui, sans-serif']];
+const fontStack = key => (FONTS.find(f => f[0] === key) || FONTS[0])[2];
+
+/* ---------- Ensō, the built-in coach: same rules as the phone app (logic/Coach.kt) ---------- */
+const COACH_NAME = "Ensō", COACH_KEEP = 80;
+const COACH_SUGGESTIONS = ["Today's brief", "How am I doing?", "I missed a day", "I'm not motivated", "I'm too busy", "Help me plan", "What can you do?"];
+const SAFETY_REPLY = "I'm really sorry you're feeling this way. You deserve support from a person right now. If you might act on these thoughts, please call emergency services or go to the nearest hospital. In Sri Lanka you can call 1926 (National Mental Health Helpline, 24/7, free) or 1333 (CCCline, 24/7, free). Elsewhere, findahelpline.com lists free helplines in your country. I'm only a habit coach, but I'm glad you said something.";
+const EATING_REPLY = "Thank you for telling me. Eating and food can get really hard, and this is something a person can help with better than an app. Please talk to a doctor or someone you trust. In Sri Lanka, 1926 (24/7, free) can help; elsewhere, findahelpline.com lists free helplines. I won't give food or weight targets, but I'm here for your other habits.";
+const CRISIS = ["suicid", "kill myself", "end my life", "end it all", "want to die", "wanna die", "don't want to live", "dont want to live", "no reason to live", "better off dead", "self harm", "self-harm", "selfharm", "hurt myself", "harm myself", "cut myself"];
+const EATING = ["starve", "starving myself", "purge", "purging", "throw up after", "make myself sick", "binge and"];
+const coachActive = () => data.habits.filter(h => h.graduatedDay == null);
+const coachCue = h => h.anchor && h.anchor.trim() ? "after " + h.anchor.trim().replace(/^after /i, "") : h.reminderOn ? "at " + P.time(h.reminderHour * 60 + h.reminderMinute) : "";
+const coachTiny = h => (h.tinyVersion || "").trim() || h.name;
+function coachGreeting(mins) {
+  const part = mins < 720 ? "Good morning" : mins < 1020 ? "Good afternoon" : "Good evening", n = (data.settings.userName || "").trim().split(" ")[0];
+  return n ? `${part}, ${n}` : part;
+}
+function coachBrief(day = todayEpoch()) {
+  const now = new Date(), lines = [], act = coachActive(), habits = act.filter(h => S.scheduled(h, day)), left = habits.filter(h => !S.done(h, day));
+  if (!act.length) lines.push("You have no habits yet. One tiny habit is the best place to start.");
+  else if (!habits.length) lines.push("No habits are planned for today. A rest day is part of the practice.");
+  else if (!left.length) lines.push(`All ${habits.length} of today's habits are done. Lovely work.`);
+  else lines.push((left.length === 1 ? "1 habit today: " : `${left.length} habits today: `) + left.slice(0, 4).map(h => h.name + (coachCue(h) ? ` (${coachCue(h)})` : "")).join(", ") + ".");
+  const slip = habits.find(h => S.missedRow(h, day) === 1 && !S.done(h, day));
+  if (slip) lines.push(`${slip.name} slipped yesterday. That's fine; just don't miss twice. Today, even "${coachTiny(slip)}" counts.`);
+  const tasks = P.tasksFor(data, day).filter(x => !x.done);
+  if (tasks.length) { const x = tasks[0]; lines.push(`Top task: ${x.title}${x.time >= 0 ? " at " + P.time(x.time) : ""}${tasks.length > 1 ? ` (+${tasks.length - 1} more).` : "."}`); }
+  const goal = (data.goals || []).filter(g => g.status === "active").sort((a, b) => (a.deadline ?? 1e9) - (b.deadline ?? 1e9))[0];
+  let action = "", label = "";
+  if (goal) {
+    const last = goal.progress.length ? goal.progress[goal.progress.length - 1].day : null, parts = [`Goal: ${goal.title}, ${lastProg(goal)}%`];
+    if (goal.deadline != null) { const dl = goal.deadline - day; parts.push(dl >= 0 ? `${dl} days left` : "target date passed"); }
+    lines.push(parts.join(", ") + ".");
+    if (last == null || day - last >= 7) { lines.push("It's been a while: a quick progress check helps."); action = "goal:" + goal.id; label = "Check progress"; }
+  } else if (act.length && !(data.goals || []).length) { action = "goalfind"; label = "Find your goal"; }
+  const tip = CFG.principles[day % CFG.principles.length];
+  lines.push(`Tip: ${tip[0]}. ${tip[1]}`);
+  return { title: coachGreeting(now.getHours() * 60 + now.getMinutes()), lines, action, label };
+}
+function coachReply(input, day = todayEpoch()) {
+  const t = " " + input.toLowerCase().replace(/’/g, "'") + " ", has = (...w) => w.some(x => t.includes(x));
+  const say = (text, action = "", label = "") => ({ id: uid(), at: Date.now(), fromCoach: true, text, action, actionLabel: label });
+  const act = coachActive(), left = act.filter(h => S.scheduled(h, day) && !S.done(h, day));
+  if (CRISIS.some(w => t.includes(w))) return say(SAFETY_REPLY);
+  if (EATING.some(w => t.includes(w))) return say(EATING_REPLY);
+  if (has("brief", "today", "what should i do", "what's on", "whats on", "plan for today")) { const b = coachBrief(day); return say(b.title + ".\n" + b.lines.join("\n"), b.action, b.label); }
+  if (has("missed", "miss ", "skipped", "skip ", "failed", "broke", "fell off", "didn't do", "didnt do", "forgot")) {
+    const h = act.find(x => S.missedRow(x, day) >= 1) || left[0], run = h ? S.missedRow(h, day) : 0;
+    return say("Missing a day is normal; everyone who builds a habit does. What matters is the next one. " + (h ? `For ${h.name}, could you do just the tiny version today: "${coachTiny(h)}"? ` : "") +
+      (run >= 2 ? `It's been ${run} planned days, so maybe the habit asks too much right now. Making it smaller isn't giving up. ` : "") +
+      'What got in the way? If it\'s likely to happen again, an if-then plan helps: "If that happens, then I\'ll…"', h ? "open:" + h.id : "", h ? "Open " + h.name : "");
+  }
+  if (has("motivat", "don't feel like", "dont feel like", "can't be bothered", "cant be bothered", "why bother", "lazy", "give up", "pointless")) {
+    const g = (data.goals || []).find(x => x.status === "active"), h = left[0] || act[0];
+    const why = g && g.outcome ? `You said reaching "${g.title}" would mean: ${g.outcome}.` : h && h.identity ? `You're becoming ${h.identity.trim()}. Each check-in is a vote for that.` : "";
+    const noGoal = !h && !(data.goals || []).length;
+    return say(`Motivation comes and goes, and that's why tiny habits work: they don't need much of it. ${why} ` + (h ? `Could you start with just "${coachTiny(h)}" and stop there if you want?` : "Would you like to find a goal that really matters to you?"), noGoal ? "goalfind" : "", noGoal ? "Find your goal" : "");
+  }
+  if (has("busy", "no time", "tired", "exhausted", "overwhelm", "stressed", "too much"))
+    return say(!left.length ? "Then rest is the right call: today's habits are already done." : "On heavy days, shrink, don't skip. Today the tiny versions are enough: " + left.slice(0, 3).map(h => `${h.name}: ${coachTiny(h)}`).join("; ") + ". Two minutes each keeps the chain alive.");
+  if (has("how am i", "progress", "doing", "stats", "streak", "how's it going", "hows it going")) {
+    if (!act.length) return say("You haven't started a habit yet. Want to begin with one tiny one?", "new", "Build a habit");
+    const m = mondayOf(day), by = h => S.inLast(h, 14, day), best = act.reduce((a, b) => by(b) > by(a) ? b : a), weak = act.reduce((a, b) => by(b) < by(a) ? b : a);
+    const total = act.reduce((n, h) => n + S.weekDone(h, m), 0);
+    return say(`This week: ${total} check-ins so far. ${best.name} is strongest (${by(best)} of the last 14 days).` + (weak.id !== best.id ? ` ${weak.name} has been harder (${by(weak)} of 14). Is its tiny version small enough?` : "") + " Judge the trend, not the day.", "tab:insights", "See insights");
+  }
+  if (has("plan", "tomorrow", "schedule", "organi")) {
+    const tm = P.tasksFor(data, day + 1);
+    return say(!tm.length ? "Planning tomorrow tonight helps a lot. Pick up to 3 tasks, and give each a time and place; plans that name both are far more likely to happen." : `Tomorrow has ${tm.length} task${tm.length === 1 ? "" : "s"}: ${tm.map(x => x.title).join(", ")}. Is each one small and clear enough to start?`, "plan", "Plan tomorrow");
+  }
+  if (has("goal", "purpose", "direction", "meaning")) {
+    const g = (data.goals || []).filter(x => x.status === "active");
+    return !g.length ? say("A goal that's truly yours makes habits easier to keep. The questionnaire takes about 15 minutes.", "goalfind", "Find your goal")
+      : say("Your goals: " + g.map(x => `${x.title} (${lastProg(x)}%)`).join("; ") + ". Does each one still feel like yours?", "goals", "Your goals");
+  }
+  if (has("bad habit", "quit", "stop ", "craving", "urge", "smok", "scroll")) return say('Urges rise and fall like waves, usually within minutes. Try naming it ("this is an urge"), breathing, and waiting it out. Making the habit harder to start helps too.', "badnew", "Break a bad habit");
+  if (has("new habit", "start a habit", "add a habit", "build")) return say("Pick something you already do every day and attach a two-minute action to it. Small enough that you can't say no.", "new", "Build a habit");
+  if (has("thank", "thanks", "great", "awesome", "nice")) return say("You're welcome. Small steps, every day.");
+  if (has(" hi ", " hello", " hey", "good morning", "good evening", "ayubowan")) { const n = new Date(); return say(coachGreeting(n.getHours() * 60 + n.getMinutes()) + ". How can I help with your habits today?"); }
+  if (has("what can you do", "help", "who are you", "what are you")) return say(`I'm ${COACH_NAME}, your habit coach. Each morning I prepare a short brief. You can ask me how you're doing, tell me you missed a day or feel unmotivated, or ask for help planning. I run only in your browser, using fixed, research-based rules, so I'm simple: I won't understand everything.`);
+  return say('I\'m a simple coach, so I didn\'t quite follow that. You could try: "How am I doing?", "I missed a day", "I\'m too busy" or "Help me plan".');
+}
+const coachHello = () => ({ id: uid(), at: Date.now(), fromCoach: true, text: `Hi, I'm ${COACH_NAME}, your habit coach. Each morning I prepare a short brief, and you can talk to me here any time. I work only in this browser (and on your phone) with simple, research-based rules, so nothing you write is sent to an AI service.`, action: "", actionLabel: "" });
+function coachNorm(m) { return { id: String(m.id || uid()), at: +m.at || 0, fromCoach: m.fromCoach !== false, text: String(m.text || ""), action: String(m.action || ""), actionLabel: String(m.actionLabel || "") }; }
+/** A coach suggestion: phone-app routes are mapped to the web app's screens. */
+function coachGo(a) {
+  if (!a) return;
+  if (a.startsWith("tab:")) return goTab(a.slice(4));
+  if (a.startsWith("open:")) return push({ r: "detail", id: a.slice(5) });
+  if (a.startsWith("goal:")) return push({ r: "goal", id: a.slice(5) });
+  if (a.startsWith("goal/")) return push({ r: "goal", id: a.slice(5) });
+  if (a.startsWith("detail/")) return push({ r: "detail", id: a.slice(7) });
+  if (a === "goalfind") return gfOpen();
+  if (a === "goals") return push({ r: "goals" });
+  if (a === "insights") return goTab("insights");
+  if (a === "plan") return push({ r: "plan" });
+  if (a === "badnew") a = "bad-new";
+  const b = document.createElement("button"); b.dataset.act = a; document.body.appendChild(b); b.click(); b.remove();
+}
+function briefCard() {
+  const b = coachBrief();
+  return `<div class="card brief"><div class="row"><span class="brief-mark">${enso(26, false)}</span><div class="grow"><b>${esc(b.title)}</b><div class="small">Your brief from ${COACH_NAME}</div></div><button class="btn text" data-act="brief-hide">Hide</button></div>
+    <ul>${b.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="coach">Chat with ${COACH_NAME}</button>${b.action ? `<button class="btn text" data-act="coach-go" data-v="${esc(b.action)}">${esc(b.label)}</button>` : ""}</div></div>`;
+}
+function viewCoach() {
+  const msgs = (data.coach && data.coach.length ? data.coach : [coachHello()]);
+  return bar(`<span class="row" style="gap:8px">${enso(26, false)}<span>${COACH_NAME}<span class="small muted" style="display:block;font-weight:500">Habit coach · works in this browser</span></span></span>`, data.coach && data.coach.length ? `<button class="btn text" data-act="coach-clear">Clear</button>` : "") +
+    `<main class="stack chat" id="chat">${msgs.map(m => `<div class="bub ${m.fromCoach ? "them" : "me"}"><div>${esc(m.text).replace(/\n/g, "<br>")}</div>${m.action ? `<button class="btn tonal" data-act="coach-go" data-v="${esc(m.action)}">${esc(m.actionLabel || "Open")}</button>` : ""}</div>`).join("")}<div style="height:130px"></div></main>
+    <nav class="chat-bar"><div class="chips scroll">${COACH_SUGGESTIONS.map(s => `<button class="pick" data-act="coach-say" data-v="${esc(s)}">${esc(s)}</button>`).join("")}</div>
+    <div class="row"><input class="input grow" id="coach-in" placeholder="Message ${COACH_NAME}" maxlength="400" autocomplete="off" aria-label="Message ${COACH_NAME}"><button class="btn" data-act="coach-send" aria-label="Send">Send</button></div></nav>`;
+}
+function coachSend(text) {
+  text = (text || "").trim(); if (!text) return;
+  data.coach = data.coach || [];
+  if (!data.coach.length) data.coach.push(coachHello());
+  data.coach.push({ id: uid(), at: Date.now(), fromCoach: false, text, action: "", actionLabel: "" }, coachReply(text));
+  data.coach = data.coach.slice(-COACH_KEEP); save(); render();
+  setTimeout(() => { window.scrollTo(0, document.body.scrollHeight); const i = document.getElementById("coach-in"); if (i) i.focus(); });
+}
+function coachClick(a, el) {
+  switch (a) {
+    case "coach": push({ r: "coach" }); setTimeout(() => window.scrollTo(0, document.body.scrollHeight)); return true;
+    case "coach-go": coachGo(el.dataset.v); return true;
+    case "coach-say": coachSend(el.dataset.v); return true;
+    case "coach-send": { const i = document.getElementById("coach-in"); coachSend(i && i.value); return true; }
+    case "coach-clear": tomb((data.coach || []).map(m => m.id)); data.coach = []; save(); render(); return true;
+    case "brief-hide": data.settings.briefHiddenDay = todayEpoch(); save(); render(); return true;
+    case "font": data.settings.fontChoice = el.dataset.v; save(); applyTheme(); render(); return true;
+  }
+  return false;
+}
+
 
 /* ===================== Dates & stats (same maths as Stats.kt) ===================== */
 const todayEpoch = () => { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
@@ -692,7 +886,7 @@ const blankHabit = (i = 0) => ({ id: uid(), name: "", identity: "", anchor: "", 
 // Journey lengths from habit-formation research: Lally et al. 2010 (median 66 days, range 18-254) and
 // Singh et al. 2024 (medians 59-66 days, means 106-154, range 4-335). Same as the Android app's AppConfig.JOURNEYS.
 const JOURNEYS = [[66, "66 days", "The typical time in studies. A good start for most habits."], [100, "100 days", "Closer to the average once slower habits are counted. Good for exercise or harder changes."], [254, "254 days", "The slowest case in the main study. For a big change, or if earlier tries didn't stick."]];
-const defaultSettings = () => ({ userName: "", avatarIcon: "", avatarColor: -1, focusLimit: CFG.focusLimit, celebration: 1, haptics: true, taperReminders: true, dynamicColor: false, themeMode: 0, accent: 0, treeGoal: 1000, treeShape: "Round", treeLeaf: "Sage", treeFlower: "Pink", treeFruit: "Apple", treeBack: true, planReminderOn: false, planHour: 20, planMinute: 30, focusMinutes: 25, breakMinutes: 5, closedDay: null, lastReviewDay: null, onboarded: true });
+const defaultSettings = () => ({ userName: "", avatarIcon: "", avatarColor: -1, focusLimit: CFG.focusLimit, celebration: 1, haptics: true, taperReminders: true, dynamicColor: false, themeMode: 0, accent: 0, treeGoal: 1000, treeShape: "Round", treeLeaf: "Sage", treeFlower: "Pink", treeFruit: "Apple", treeBack: true, planReminderOn: false, planHour: 20, planMinute: 30, focusMinutes: 25, breakMinutes: 5, closedDay: null, lastReviewDay: null, onboarded: true, fontChoice: "default", coachOn: true, briefOn: true, briefHour: 7, briefMinute: 30, briefHiddenDay: null });
 
 function sampleData() {
   const t = todayEpoch();
@@ -724,6 +918,7 @@ function normalize(o) {
   if (![66, 100, 365, 1000].includes(+st.treeGoal)) st.treeGoal = 1000; else st.treeGoal = +st.treeGoal;
   for (const [k, table] of [["treeShape", TREE.SHAPES], ["treeLeaf", TREE.LEAVES], ["treeFlower", TREE.FLOWERS], ["treeFruit", TREE.FRUITS]]) if (!table[st[k]]) st[k] = Object.keys(table)[0];
   st.treeBack = st.treeBack !== false;
+  if (!FONTS.some(f => f[0] === st.fontChoice)) st.fontChoice = "default"; st.coachOn = st.coachOn !== false; st.briefOn = st.briefOn !== false;
   if (!AVATARS[st.avatarIcon]) st.avatarIcon = ""; st.avatarColor = Number.isInteger(+st.avatarColor) ? Math.max(-1, Math.min(CFG.colors.length - 1, +st.avatarColor)) : -1;
   const habits = (o && Array.isArray(o.habits) ? o.habits : []).map(h => {
     const b = Object.assign(blankHabit(), h);
@@ -753,12 +948,13 @@ function normalize(o) {
     trigger: String(b.trigger || ""), replacement: String(b.replacement || ""), friction: String(b.friction || ""), why: String(b.why || ""),
     slips: counts(b.slips), resisted: counts(b.resisted) }));
   const goals = (o && Array.isArray(o.goals) ? o.goals : []).filter(g => g && g.title).map(goalNorm);
-  return { habits, settings: st, reviews: Array.isArray(o && o.reviews) ? o.reviews : [], tasks, wins, focus, deleted, badHabits, goals, finder: finderNorm(o && o.finder) };
+  const coach = (o && Array.isArray(o.coach) ? o.coach : []).map(coachNorm).sort((a, b) => a.at - b.at).slice(-COACH_KEEP);
+  return { habits, settings: st, reviews: Array.isArray(o && o.reviews) ? o.reviews : [], tasks, wins, focus, deleted, badHabits, goals, finder: finderNorm(o && o.finder), coach };
 }
 function toExport(d) {
   const clean = x => { const c = Object.assign({}, x); delete c.sample; return c; };
   return { format: "enso-habits", version: 1, settings: d.settings, reviews: d.reviews,
-    tasks: d.tasks.map(clean), wins: d.wins.map(clean), focus: d.focus || undefined, deleted: d.deleted || [], badHabits: d.badHabits || [], goals: d.goals || [], finder: d.finder || undefined,
+    tasks: d.tasks.map(clean), wins: d.wins.map(clean), focus: d.focus || undefined, deleted: d.deleted || [], badHabits: d.badHabits || [], goals: d.goals || [], finder: d.finder || undefined, coach: d.coach || [],
     habits: d.habits.map(h => { const c = Object.assign({}, h); delete c.sample; if (c.graduatedDay == null) delete c.graduatedDay; return c; }) };
 }
 
@@ -872,7 +1068,8 @@ function mergeData(local, cloud) {
   const goals = byId("goals", (a, b) => Object.assign({}, a, { habitIds: uniq(a.habitIds.concat(b.habitIds)).filter(x => !gone.has(x)),
     progress: a.progress.concat(b.progress.filter(e => !a.progress.some(x => x.day === e.day))).sort((x, y) => x.day - y.day) }));
   const byDay = k => pref[k].concat(other[k].filter(w => !pref[k].some(x => x.day === w.day))).sort((x, y) => y.day - x.day);
-  return { habits, settings: Object.assign({}, pref.settings), reviews: byDay("reviews"), tasks, wins: byDay("wins"), focus: pref.focus || null, deleted, badHabits, goals, finder: pref.finder || other.finder || null };
+  return { habits, settings: Object.assign({}, pref.settings), reviews: byDay("reviews"), tasks, wins: byDay("wins"), focus: pref.focus || null, deleted, badHabits, goals, finder: pref.finder || other.finder || null,
+    coach: (pref.coach || []).concat((other.coach || []).filter(m => !(pref.coach || []).some(x => x.id === m.id))).filter(m => !gone.has(m.id)).sort((a, b) => a.at - b.at).slice(-COACH_KEEP) };
 }
 
 async function connect() {
@@ -907,6 +1104,7 @@ function applyTheme() {
   if (m === 1) r.setAttribute("data-theme", "light"); else if (m === 2) r.setAttribute("data-theme", "dark");
   else if (hostTheme) r.setAttribute("data-theme", hostTheme); else r.removeAttribute("data-theme");
   r.setAttribute("data-accent", String((+data.settings.accent || 0) % CFG.accents.length));
+  r.style.setProperty("--font", fontStack(data.settings.fontChoice));
 }
 function push(r) { ui.stack.push(r); ui.err = ""; render(); window.scrollTo(0, 0); }
 function pop() { ui.stack.pop(); ui.err = ""; render(); window.scrollTo(0, 0); }
@@ -1048,7 +1246,8 @@ function viewToday() {
   const planned = active.filter(h => S.scheduled(h, day));
   const done = planned.filter(h => S.done(h, day)).length;
   const frac = planned.length ? done / planned.length : 0;
-  let html = `<div class="hello"><div class="grow"><div class="eyebrow">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>${greeting()}</h1></div><button class="avatar-btn" data-act="tab" data-to="profile" aria-label="Profile">${myAvatar("avatar")}</button></div><main class="stack">`;
+  let html = `<div class="hello"><div class="grow"><div class="eyebrow">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>${greeting()}</h1></div>${data.settings.coachOn ? `<button class="icon-btn" data-act="coach" aria-label="Chat with ${COACH_NAME}"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></button>` : ""}<button class="avatar-btn" data-act="tab" data-to="profile" aria-label="Profile">${myAvatar("avatar")}</button></div><main class="stack">`;
+  if (data.settings.coachOn && data.settings.briefOn && data.settings.briefHiddenDay !== t) html += briefCard();
   html += `<div class="card weekcard"><div class="week" aria-label="This week. Tap a day to check in for it.">`;
   for (let i = 0; i < 7; i++) {
     const wd = mon + i, rate = wd > t ? null : S.dayRate(active, wd);
@@ -1068,7 +1267,7 @@ function viewToday() {
   }
   if (data.habits.some(h => h.sample)) html += `<div class="row small muted" style="padding:0 6px"><span class="grow">Sample habits, so you can look around.</span><button class="btn text" data-act="clear-samples">Start fresh</button></div>`;
   if (S.reviewDue(data, t)) html += `<button class="card soft" data-act="push" data-r="review"><b>Weekly review is ready</b><div class="muted small">Two minutes to see what worked and adjust a cue or size.</div></button>`;
-  if (!active.length) html += `<div class="empty">${enso(124, true)}<h2>Start with one tiny habit</h2><p class="muted" style="max-width:32ch">Pick something you already do every day, then attach a two-minute action to it. Add steps if it's a routine.</p><button class="btn" data-act="new" style="margin-top:8px">Create my first habit</button></div>`;
+  if (!active.length) html += `<div class="empty">${enso(124, true)}${wordmark(38, true)}<h2>Start with one tiny habit</h2><p class="muted" style="max-width:32ch">Pick something you already do every day, then attach a two-minute action to it. Add steps if it's a routine.</p><button class="btn" data-act="new" style="margin-top:8px">Create my first habit</button></div>`;
   for (const h of active) html += habitCard(h, day, isToday);
   const bads = data.badHabits || [];
   html += bads.length ? `<div class="row" style="padding:6px 4px 0"><b class="grow">Breaking</b><button class="btn text" data-act="bad-new">Add</button></div>` + bads.map(b => badCard(b, day)).join("")
@@ -1700,6 +1899,12 @@ function viewProfile() {
       <div class="field"><span>Focus session length</span><div class="chips">${PCFG.focus.map(m => `<button class="pick${s.focusMinutes === m ? " on" : ""}" data-act="set" data-k="focusMinutes" data-v="${m}">${m} min</button>`).join("")}</div></div>
       <div class="field"><span>Break after a session</span><div class="chips">${PCFG.breaks.map(m => `<button class="pick${s.breakMinutes === m ? " on" : ""}" data-act="set" data-k="breakMinutes" data-v="${m}">${m} min</button>`).join("")}</div></div>
       <div class="small muted">The evening "Plan tomorrow" reminder and task reminders ring in the Android app.</div></div>
+    <div class="card stack" style="gap:10px"><div class="eyebrow" style="color:var(--primary)">${COACH_NAME}, your coach</div>
+      <div class="toggle"><div class="grow">Coach on<div class="small muted">A built-in habit coach with simple, research-based rules. It runs only on your device; nothing you write is sent anywhere.</div></div><button class="switch${s.coachOn ? " on" : ""}" data-act="tog" data-k="coachOn" role="switch" aria-checked="${s.coachOn}" aria-label="Coach on"></button></div>
+      ${s.coachOn ? `<div class="toggle"><div class="grow">Morning brief on Today<div class="small muted">The phone app also sends it as a notification at ${P.time(s.briefHour * 60 + s.briefMinute)}.</div></div><button class="switch${s.briefOn ? " on" : ""}" data-act="tog" data-k="briefOn" role="switch" aria-checked="${s.briefOn}" aria-label="Morning brief"></button></div>` : ""}</div>
+    <div class="card stack" style="gap:10px"><div class="eyebrow" style="color:var(--primary)">Font</div>
+      <div class="chips">${FONTS.map(([k, l, f]) => `<button class="pick${s.fontChoice === k ? " on" : ""}" data-act="font" data-v="${k}" style="font-family:${f.replace(/"/g, "'")}">${l}</button>`).join("")}</div>
+      <div class="small muted">Easy to read uses Atkinson Hyperlegible, designed for low vision and dyslexia.</div></div>
     <div class="card stack" style="gap:10px"><div class="eyebrow" style="color:var(--primary)">Appearance</div>${seg("themeMode", ["System", "Light", "Dark"])}
       <div class="field"><span>Theme colour</span><div class="accents">${CFG.accents.map((a, i) => `<button class="${(+s.accent || 0) === i ? "on" : ""}" data-act="accent" data-i="${i}" aria-pressed="${(+s.accent || 0) === i}"><i style="--c:light-dark(${a[1]}, ${a[2]})"></i>${a[0]}</button>`).join("")}</div></div></div>
     <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--primary)">Habit tree</div>
@@ -1714,7 +1919,7 @@ function viewProfile() {
       <textarea class="input" id="s-paste" placeholder="…or paste the backup text here" rows="3">${esc(ui.importText)}</textarea>
       <div><button class="btn outline" data-act="import">Restore pasted backup</button></div>
       <div class="row" style="flex-wrap:wrap;gap:0"><button class="btn danger-text" data-act="reset">Clear all habits</button><button class="btn danger-text" data-act="wipe">Delete my data</button></div></div>
-    <div style="text-align:center;padding:10px 0" class="stack"><div style="display:flex;justify-content:center">${enso(40, false)}</div><b>Ensō Habits · web</b><div class="small muted">Developed by Sanka Chandrasiri</div></div></main>`;
+    <div style="text-align:center;padding:10px 0" class="stack"><div style="display:flex;justify-content:center">${enso(40, false)}</div><div>${wordmark(30, false)}</div><b class="small">Web version</b><div class="small muted">Developed by Sanka Chandrasiri</div></div></main>`;
 }
 
 /* ---------- Habit tree painting: eases toward the new step, forward or backward ---------- */
@@ -1773,6 +1978,7 @@ function render() {
   else if (rt.r === "focus") html = viewFocus(rt);
   else if (rt.r === "plan") html = viewPlan();
   else if (rt.r === "avatar") html = viewAvatar();
+  else if (rt.r === "coach") html = viewCoach();
   else if (rt.r === "goalfind") html = viewGoalFind();
   else if (rt.r === "goals") html = viewGoals();
   else if (rt.r === "goal") html = viewGoal(rt.id);
@@ -1867,6 +2073,7 @@ document.addEventListener("click", e => {
   const a = el.dataset.act, id = el.dataset.id, t = todayEpoch();
   if (a === "back" && route().r === "goalfind") { gfSave(false); pop(); return; }
   if (goalClick(a, el, id)) return;
+  if (coachClick(a, el)) return;
   switch (a) {
     case "tab": ui.day = null; goTab(el.dataset.to); break;
     case "av-open": ui.av = { icon: data.settings.avatarIcon, col: data.settings.avatarColor >= 0 ? data.settings.avatarColor : 0 }; push({ r: "avatar" }); break;
@@ -2014,6 +2221,7 @@ document.addEventListener("click", e => {
   }
 });
 document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target && e.target.id === "coach-in") { e.preventDefault(); coachSend(e.target.value); return; }
   if (e.key === "Enter" && e.target && e.target.id === "gf-cand") { e.preventDefault(); const b = document.querySelector('[data-act="gf-add"]'); if (b) b.click(); return; }
   if (e.key === "Enter" && e.target && e.target.id === "tk-step") { e.preventDefault(); const b = document.querySelector('[data-act="tstep-add"]'); if (b) b.click(); return; }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches('.habit[role="button"]')) { e.preventDefault(); e.target.click(); }
