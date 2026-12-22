@@ -196,7 +196,16 @@ button.wd.today:hover { background: var(--primary-soft) }
 
 /* Bottom navigation */
 .tabbar { position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px) }
-.tabbar > div { max-width: 460px; height: var(--nav-h); margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)) }
+.tabbar > div { max-width: 460px; height: var(--nav-h); margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)) }
+.mid { position: relative; display: grid; place-items: center }
+.mid-add { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; box-shadow: 0 8px 22px color-mix(in oklab, var(--primary) 30%, transparent); cursor: pointer }
+.mid-add svg { width: 26px; height: 26px; transition: transform .25s var(--ease) }
+.mid-add.open svg { transform: rotate(45deg) }
+.add-menu { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); background: var(--surface); border-radius: 16px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 6px; min-width: 230px; display: grid; animation: fade .18s both }
+.add-menu button { border: 0; background: none; text-align: left; padding: 12px 14px; border-radius: 10px; font: inherit; font-weight: 600; color: var(--ink); display: flex; gap: 12px; align-items: center; cursor: pointer }
+.add-menu button:hover, .add-menu button:focus-visible { background: color-mix(in srgb, var(--primary) 10%, transparent) }
+.add-menu svg { width: 20px; height: 20px }
+.add-menu .mi { width: 20px; text-align: center }
 .tab { border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: var(--muted) }
 .tab .pill { width: 60px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background .25s }
 .tab svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
@@ -774,7 +783,7 @@ function coachGo(a) {
 function briefCard() {
   const b = coachBrief();
   return `<div class="card brief"><div class="row"><span class="brief-mark">${enso(26, false)}</span><div class="grow"><b>${esc(b.title)}</b><div class="small">Your brief from ${COACH_NAME}</div></div><button class="btn text" data-act="brief-hide">Hide</button></div>
-    <ul>${b.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="coach">Chat with ${COACH_NAME}</button>${b.action ? `<button class="btn text" data-act="coach-go" data-v="${esc(b.action)}">${esc(b.label)}</button>` : ""}</div></div>`;
+    <ul>${b.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>${b.action ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn tonal" data-act="coach-go" data-v="${esc(b.action)}">${esc(b.label)}</button></div>` : ""}</div>`;
 }
 function viewCoach() {
   const msgs = (data.coach && data.coach.length ? data.coach : [coachHello()]);
@@ -1106,6 +1115,13 @@ function applyTheme() {
   r.setAttribute("data-accent", String((+data.settings.accent || 0) % CFG.accents.length));
   r.style.setProperty("--font", fontStack(data.settings.fontChoice));
 }
+/** The centre + of the bottom bar and its menu (same choices as the phone app). */
+function midHtml() {
+  const canTask = P.tasksFor(data, todayEpoch()).length < PCFG.maxTasks;
+  const menu = ui.addOpen ? `<div class="add-menu" role="menu"><button role="menuitem" data-act="add-pick" data-v="new">${I.plus}Build a good habit</button><button role="menuitem" data-act="add-pick" data-v="bad-new"><span class="mi">⊘</span>Break a bad habit</button><button role="menuitem" data-act="add-pick" data-v="gf-open"><span class="mi">⚑</span>Find a goal</button>${canTask ? `<button role="menuitem" data-act="add-pick" data-v="task-add"><span class="mi">☐</span>Add a task for today</button>` : ""}</div>` : "";
+  return `<button class="mid-add${ui.addOpen ? " open" : ""}" data-act="add-toggle" aria-label="New habit or task" aria-expanded="${!!ui.addOpen}">${I.plus}</button>${menu}`;
+}
+function setAddMenu(open) { ui.addOpen = open; const m = document.querySelector(".tabbar .mid"); if (m) m.innerHTML = midHtml(); }
 function push(r) { ui.stack.push(r); ui.err = ""; render(); window.scrollTo(0, 0); }
 function pop() { ui.stack.pop(); ui.err = ""; render(); window.scrollTo(0, 0); }
 function goTab(t) { const a = TABS.findIndex(x => x[0] === ui.tab), b = TABS.findIndex(x => x[0] === t); ui.slide = b > a ? "right" : b < a ? "left" : null; ui.tab = t; ui.stack = []; render(); window.scrollTo(0, 0); }
@@ -1246,7 +1262,7 @@ function viewToday() {
   const planned = active.filter(h => S.scheduled(h, day));
   const done = planned.filter(h => S.done(h, day)).length;
   const frac = planned.length ? done / planned.length : 0;
-  let html = `<div class="hello"><div class="grow"><div class="eyebrow">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>${greeting()}</h1></div>${data.settings.coachOn ? `<button class="icon-btn" data-act="coach" aria-label="Chat with ${COACH_NAME}"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></button>` : ""}<button class="avatar-btn" data-act="tab" data-to="profile" aria-label="Profile">${myAvatar("avatar")}</button></div><main class="stack">`;
+  let html = `<div class="hello"><div class="grow"><div class="eyebrow">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>${greeting()}</h1></div><button class="avatar-btn" data-act="tab" data-to="profile" aria-label="Profile">${myAvatar("avatar")}</button></div><main class="stack">`;
   if (data.settings.coachOn && data.settings.briefOn && data.settings.briefHiddenDay !== t) html += briefCard();
   html += `<div class="card weekcard"><div class="week" aria-label="This week. Tap a day to check in for it.">`;
   for (let i = 0; i < 7; i++) {
@@ -1273,7 +1289,6 @@ function viewToday() {
   html += bads.length ? `<div class="row" style="padding:6px 4px 0"><b class="grow">Breaking</b><button class="btn text" data-act="bad-new">Add</button></div>` + bads.map(b => badCard(b, day)).join("")
     : `<button class="card soft" data-act="bad-new"><b>⊘ Break a bad habit</b><div class="muted small">Quit it or cut it down step by step, with a plan for the urges.</div></button>`;
   html += `<div class="sync" id="sync">${esc(store.status || (store.mode === "local" ? "Saved in this browser" : ""))}</div></main>`;
-  if (active.length) html += `<button class="fab" data-act="new">${I.plus}New habit</button>`;
   return html;
 }
 
@@ -1900,7 +1915,7 @@ function viewProfile() {
       <div class="field"><span>Break after a session</span><div class="chips">${PCFG.breaks.map(m => `<button class="pick${s.breakMinutes === m ? " on" : ""}" data-act="set" data-k="breakMinutes" data-v="${m}">${m} min</button>`).join("")}</div></div>
       <div class="small muted">The evening "Plan tomorrow" reminder and task reminders ring in the Android app.</div></div>
     <div class="card stack" style="gap:10px"><div class="eyebrow" style="color:var(--primary)">${COACH_NAME}, your coach</div>
-      <div class="toggle"><div class="grow">Coach on<div class="small muted">A built-in habit coach with simple, research-based rules. It runs only on your device; nothing you write is sent anywhere.</div></div><button class="switch${s.coachOn ? " on" : ""}" data-act="tog" data-k="coachOn" role="switch" aria-checked="${s.coachOn}" aria-label="Coach on"></button></div>
+      <div class="toggle"><div class="grow">Coach on<div class="small muted">A built-in habit coach with simple, research-based rules that writes your morning brief. It runs only on your device; nothing is sent anywhere.</div></div><button class="switch${s.coachOn ? " on" : ""}" data-act="tog" data-k="coachOn" role="switch" aria-checked="${s.coachOn}" aria-label="Coach on"></button></div>
       ${s.coachOn ? `<div class="toggle"><div class="grow">Morning brief on Today<div class="small muted">The phone app also sends it as a notification at ${P.time(s.briefHour * 60 + s.briefMinute)}.</div></div><button class="switch${s.briefOn ? " on" : ""}" data-act="tog" data-k="briefOn" role="switch" aria-checked="${s.briefOn}" aria-label="Morning brief"></button></div>` : ""}</div>
     <div class="card stack" style="gap:10px"><div class="eyebrow" style="color:var(--primary)">Font</div>
       <div class="chips">${FONTS.map(([k, l, f]) => `<button class="pick${s.fontChoice === k ? " on" : ""}" data-act="font" data-v="${k}" style="font-family:${f.replace(/"/g, "'")}">${l}</button>`).join("")}</div>
@@ -1978,7 +1993,6 @@ function render() {
   else if (rt.r === "focus") html = viewFocus(rt);
   else if (rt.r === "plan") html = viewPlan();
   else if (rt.r === "avatar") html = viewAvatar();
-  else if (rt.r === "coach") html = viewCoach();
   else if (rt.r === "goalfind") html = viewGoalFind();
   else if (rt.r === "goals") html = viewGoals();
   else if (rt.r === "goal") html = viewGoal(rt.id);
@@ -1993,7 +2007,11 @@ function render() {
   lastKey = key;
   if (aid && !fresh) { const el = document.getElementById(aid); if (el) { el.focus(); if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch {} } }
   if (!ui.stack.length && nav.firstChild) nav.querySelectorAll(".tab").forEach(b => { const on = b.dataset.to === ui.tab; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
-  else nav.innerHTML = ui.stack.length ? "" : `<nav class="tabbar" aria-label="Sections"><div>${TABS.map(([k, l, ic]) => `<button class="tab${ui.tab === k ? " on" : ""}" data-act="tab" data-to="${k}" aria-current="${ui.tab === k ? "page" : "false"}"><span class="pill">${ic}</span>${l}</button>`).join("")}</div></nav>`;
+  else {
+    // Bottom bar like the phone app: two tabs, the centre + (new habit, bad habit, goal or task), two tabs.
+    const tab = ([k, l, ic]) => `<button class="tab${ui.tab === k ? " on" : ""}" data-act="tab" data-to="${k}" aria-current="${ui.tab === k ? "page" : "false"}"><span class="pill">${ic}</span>${l}</button>`;
+    nav.innerHTML = ui.stack.length ? "" : `<nav class="tabbar" aria-label="Sections"><div>${TABS.slice(0, 2).map(tab).join("")}<span class="mid">${midHtml()}</span>${TABS.slice(2).map(tab).join("")}</div></nav>`;
+  }
   layer.innerHTML = viewLayer();
   paintTrees();
   ui.justDone = null;
@@ -2074,6 +2092,9 @@ document.addEventListener("click", e => {
   if (a === "back" && route().r === "goalfind") { gfSave(false); pop(); return; }
   if (goalClick(a, el, id)) return;
   if (coachClick(a, el)) return;
+  if (a === "add-toggle") { setAddMenu(!ui.addOpen); return; }
+  if (a === "add-pick") { setAddMenu(false); const v = el.dataset.v, b = document.createElement("button"); b.dataset.act = v; if (v === "task-add") b.dataset.d = String(todayEpoch()); document.body.appendChild(b); b.click(); b.remove(); return; }
+  if (ui.addOpen) setAddMenu(false);
   switch (a) {
     case "tab": ui.day = null; goTab(el.dataset.to); break;
     case "av-open": ui.av = { icon: data.settings.avatarIcon, col: data.settings.avatarColor >= 0 ? data.settings.avatarColor : 0 }; push({ r: "avatar" }); break;
