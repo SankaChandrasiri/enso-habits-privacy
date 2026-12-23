@@ -382,14 +382,14 @@ input[type=range] { width: 100%; accent-color: var(--primary) }
 .modal .acts { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap }
 @keyframes fade { from { opacity: 0 } }
 @keyframes pop { from { opacity: 0; transform: translateY(8px) } }
-.celebrate { position: fixed; inset: 0; z-index: 40; background: rgba(14,16,40,.93); display: grid; place-items: center; text-align: center; color: #fff; padding: 32px; animation: fade .3s var(--ease); cursor: pointer }
+.celebrate { position: fixed; inset: 0; z-index: 40; background: rgba(14,16,40,.97); display: grid; place-items: center; text-align: center; color: #fff; padding: 32px; animation: fade .3s calc(0s - var(--gone, 0s)) var(--ease); cursor: pointer }
 .celebrate canvas { position: absolute; inset: 0; width: 100%; height: 100% }
 .celebrate .in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px }
-.celebrate .enso .ring-p { stroke: #fff }
-.celebrate h2 { font-family: var(--display); font-size: 40px; margin-top: 18px; animation: fade .4s 1.2s both }
-.celebrate .hn { color: #F2C46B; font-weight: 700; font-size: 17px; animation: fade .4s 1.3s both }
-.celebrate p { max-width: 30ch; opacity: .85; animation: fade .4s 1.4s both }
-.celebrate small { opacity: .55; margin-top: 18px; animation: fade .4s 1.6s both }
+.celebrate .cel-enso { position: static; width: 168px; height: 168px }
+.celebrate h2 { font-family: var(--display); font-size: 40px; margin-top: 18px; animation: fade .4s calc(1.2s - var(--gone, 0s)) both }
+.celebrate .hn { color: #F2C46B; font-weight: 700; font-size: 17px; animation: fade .4s calc(1.3s - var(--gone, 0s)) both }
+.celebrate p { max-width: 30ch; opacity: .85; animation: fade .4s calc(1.4s - var(--gone, 0s)) both }
+.celebrate small { opacity: .55; margin-top: 18px; animation: fade .4s calc(1.6s - var(--gone, 0s)) both }
 .sync { font-size: 12px; color: var(--muted); text-align: center; padding-top: 6px }
 
 @media (prefers-reduced-motion: reduce) {
@@ -685,10 +685,31 @@ const BRUSH = (() => {
     const a = run[0][0], z = run[run.length - 1][0];
     return `<path class="${cls}" pathLength="1" d="${d}" stroke-width="${(b.lw * 100).toFixed(2)}" stroke-opacity="${b.a.toFixed(2)}" style="--d:${(t0 + a * dur).toFixed(2)}s;--t:${Math.max(.05, (z - a) * dur).toFixed(2)}s"/>`;
   }).join("")).join("");
-  return { svg: paths(enso(), "ring-p", .1, .9) + paths(tick(), "tick-p", 1.0, .32),
+  return { ring: enso(), tick: tick(), svg: paths(enso(), "ring-p", .1, .9) + paths(tick(), "tick-p", 1.0, .32),
     // Fewer bristles, for the small ensō on every habit card.
     small: paths(enso(11, 72, 22), "ring-p", 0, .6) + paths(tick(5, 12), "tick-p", .5, .26) };
 })();
+/** A finished small ensō as one picture per colour, instead of a hundred paths on every card. */
+const smallDone = (() => { const memo = {}; return hc => memo[hc] ||= "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="${hc}">${BRUSH.small.split('<path class="tick-p"')[0]}</g><g stroke="#C9962E"><path class="tick-p"${BRUSH.small.split('<path class="tick-p"').slice(1).join('<path class="tick-p"')}</g></svg>`.replace(/ (class|pathLength|style)="[^"]*"/g, "")); })();
+/**
+ * Paints the ensō on a canvas, adding only the new ink each frame (smooth on slow phones).
+ * Several colours blend into each other along the stroke: the habits that made the day.
+ */
+function paintEnso(cv, cols, t0) {
+  const px = cv.width, ctx = cv.getContext("2d"), hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const rgb = cols.map(c => hex(c)), at = new Map();
+  const mix = t => { if (rgb.length < 2) return `rgb(${rgb[0]})`; const f = Math.max(0, Math.min(rgb.length - 1, t * rgb.length - .5)), i = Math.min(rgb.length - 2, Math.floor(f)), k = Math.max(0, Math.min(1, (f - i - .3) / .4)); return `rgb(${rgb[i].map((v, j) => Math.round(v + (rgb[i + 1][j] - v) * k))})`; };
+  ctx.lineCap = "round";
+  const add = (bristles, to, col) => { for (const b of bristles) { ctx.lineWidth = Math.max(.8, b.lw * px); ctx.globalAlpha = b.a; for (const run of b.runs) { let i = at.get(run) || 0; while (i + 1 < run.length && (to >= 1 || run[i + 1][0] <= to)) { ctx.strokeStyle = col(run[i][0]); ctx.beginPath(); ctx.moveTo(run[i][1] * px, run[i][2] * px); ctx.lineTo(run[i + 1][1] * px, run[i + 1][2] * px); ctx.stroke(); i++; } at.set(run, i); } } };
+  const ease = x => { x = Math.max(0, Math.min(1, x)); return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+  (function frame() {
+    if (!cv.isConnected) return;
+    const ms = motionOK() ? performance.now() - t0 : 1e6;
+    add(BRUSH.ring, ease((ms - 160) / 1050), mix);
+    if (ms > 1020) add(BRUSH.tick, ease((ms - 1020) / 340), () => "#F2C46B");
+    if (ms < 1400) requestAnimationFrame(frame);
+  })();
+}
 const enso = (size, draw) => `<svg class="enso${draw ? " drawin" : ""}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">${BRUSH.svg}</svg>`;
 /** "Ensō Habits" in brush lettering; with draw, it writes itself in after the ensō (like the app). */
 const wordmark = (px, draw) => `<span class="wordmark${draw ? " drawin" : ""}" style="font-size:${px}px" role="img" aria-label="Ensō Habits"><span aria-hidden="true">Ens<span class="wm-o">o</span></span><small aria-hidden="true">Habits</small></span>`;
@@ -829,13 +850,15 @@ function coachClick(a, el) {
 
 
 /* ===================== Dates & stats (same maths as Stats.kt) ===================== */
-const todayEpoch = () => { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+let dayMemo = [0, 0];
+// Asked for thousands of times per screen, so the answer is kept for one second.
+const todayEpoch = () => { const n = Date.now(); if (Math.abs(n - dayMemo[0]) > 1000) { const d = new Date(n); dayMemo = [n, Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5)]; } return dayMemo[1]; };
 const dateOf = day => new Date(day * 864e5);
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const WDAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 const fmtShort = day => { const d = dateOf(day); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
-const wdi = day => (dateOf(day).getUTCDay() + 6) % 7;      // 0 = Monday
+const wdi = day => (((day + 3) % 7) + 7) % 7;      // 0 = Monday (1 Jan 1970 was a Thursday)
 const mondayOf = day => day - wdi(day);
 
 const S = {
@@ -1417,7 +1440,7 @@ function habitCard(h, t, isToday) {
         <div class="meta num">${rest && S.weekMet(h, t) ? `This week's target met · ${S.daysLabel(h)}` : rest ? `Rest day · ${S.daysLabel(h)}` : `${h.perWeek > 0 ? `${S.weekDone(h, mondayOf(t))} of ${h.perWeek} this week · ` : ""}${S.inLast(h, 30, now)}/${S.window(h, 30, now)} days · ${S.rank(n)[1]}`}</div></div>
       <button class="check${done ? " on" : ""}${pop ? " pop" : ""}" data-act="check" data-id="${h.id}" role="checkbox" aria-checked="${done}" aria-label="${done ? "Undo " : "Mark done: "}${esc(h.name)}">
         <span class="burst">${burst}</span>
-        <svg class="ck${pop ? " drawin" : ""}" viewBox="0 0 100 100"><circle class="o" cx="50" cy="50" r="45"/><circle class="f" cx="50" cy="50" r="36"/>${done ? `<g class="enso">${BRUSH.small}</g>` : ""}</svg>
+        <svg class="ck${pop ? " drawin" : ""}" viewBox="0 0 100 100"><circle class="o" cx="50" cy="50" r="45"/><circle class="f" cx="50" cy="50" r="36"/>${done ? (pop ? `<g class="enso">${BRUSH.small}</g>` : `<image href="${smallDone(color(h.colorIndex))}" width="100" height="100"/>`) : ""}</svg>
       </button></div>
     ${steps ? `<button class="steps-head" data-act="toggle-steps" data-id="${h.id}" aria-expanded="${open}"><div class="grow"><div class="steps-bar">${h.subtasks.map((_, i) => `<i class="${i < sd ? "on" : ""}"></i>`).join("")}</div><div class="small muted" style="margin-top:6px;font-weight:600">${sd} of ${steps} steps</div></div>${I.chev}</button>
       <div class="steps${open ? " open" : ""}"><div>${h.subtasks.map(s => stepRow(h, t, s)).join("")}</div></div>` : ""}
@@ -1972,6 +1995,7 @@ function paintTrees(now) {
     treeShown[key] = cur;
     const d = Math.min(3, window.devicePixelRatio || 1), W = 360, H = 300;
     if (cv.width !== W * d) { cv.width = W * d; cv.height = H * d; }
+    const seen = [cur, d, dark, Object.values(o)].join(); if (cv._seen === seen) return; cv._seen = seen; // only trees that changed
     const ctx = cv.getContext("2d"); ctx.setTransform(d, 0, 0, d, 0, 0); TREE.draw(ctx, W, H, cur, o, dark, 0);
   });
   cancelAnimationFrame(treeRaf);
@@ -1988,7 +2012,7 @@ function viewLayer() {
   }
   if (ui.celebrate) {
     const c = ui.celebrate;
-    html += `<div class="celebrate" data-act="cclose" role="dialog" aria-label="${esc(c.h)}"><canvas id="confetti"></canvas><div class="in">${enso(168, true)}<h2>${esc(c.h)}</h2><div class="hn">${esc(c.n)}</div><p>${esc(c.l)}</p><small>Tap to continue</small></div></div>`;
+    html += `<div class="celebrate" style="--gone:${c.t0 ? ((performance.now() - c.t0) / 1000).toFixed(2) : 0}s" data-act="cclose" role="dialog" aria-label="${esc(c.h)}"><canvas id="confetti"></canvas><div class="in"><canvas id="cel-enso" class="cel-enso" width="${168 * Math.min(3, window.devicePixelRatio || 1)}" height="${168 * Math.min(3, window.devicePixelRatio || 1)}" aria-hidden="true"></canvas><h2>${esc(c.h)}</h2><div class="hn">${esc(c.n)}</div><p>${esc(c.l)}</p><small>Tap to continue</small></div></div>`;
   }
   return html;
 }
@@ -2001,6 +2025,21 @@ function strengthBody() {
 const root = document.getElementById("root"), nav = document.getElementById("nav"), layer = document.getElementById("layer");
 let lastKey = null;
 function viewTab() { return { today: viewToday, insights: viewInsights, way: viewWay, profile: viewProfile }[ui.tab](); }
+/**
+ * Changes only what is different on the page, so a tap on one habit doesn't rebuild every card and tree.
+ * Used on the main tabs; screens with forms are rebuilt whole.
+ */
+function patch(cur, next) {
+  if (cur.isEqualNode(next)) return;
+  if (cur.nodeType !== 1 || next.nodeType !== 1 || cur.tagName !== next.tagName || cur.dataset.id !== next.dataset.id || cur.dataset.act !== next.dataset.act || /^(svg|input|textarea|select)$/i.test(cur.tagName)) { cur.replaceWith(next); return; }
+  const tree = cur.tagName === "CANVAS";
+  if (tree && cur.dataset.key !== next.dataset.key) { cur.replaceWith(next); return; }
+  for (const a of [...cur.attributes]) if (!next.hasAttribute(a.name)) cur.removeAttribute(a.name);
+  for (const a of next.attributes) if (!(tree && (a.name === "width" || a.name === "height")) && cur.getAttribute(a.name) !== a.value) cur.setAttribute(a.name, a.value);
+  const a = [...cur.childNodes], b = [...next.childNodes];
+  for (let i = 0; i < b.length; i++) if (a[i]) patch(a[i], b[i]); else cur.appendChild(b[i]);
+  for (let i = b.length; i < a.length; i++) a[i].remove();
+}
 function render() {
   const rt = route();
   let html;
@@ -2019,7 +2058,9 @@ function render() {
   const key = rt.r + (rt.id || "") + (rt.r === "edit" ? ui.step : "") + (rt.r === "goalfind" ? ui.gf.step + "-" + (ui.gf.step === 5 ? ui.gf.idx : "") : "") + ui.tab;
   const fresh = lastKey !== key;
   const ae = document.activeElement, aid = ae && ae.id, sel = ae && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
-  root.innerHTML = `<div class="${fresh ? "screen" + (ui.slide ? " from-" + ui.slide : "") : ""}">${html}</div>`;
+  if (!fresh && !ui.stack.length && root.firstElementChild) {
+    const t = document.createElement("template"); t.innerHTML = `<div class="">${html}</div>`; patch(root.firstElementChild, t.content.firstElementChild);
+  } else root.innerHTML = `<div class="${fresh ? "screen" + (ui.slide ? " from-" + ui.slide : "") : ""}">${html}</div>`;
   ui.slide = null;
   root.classList.toggle("nonav", !!ui.stack.length);
   lastKey = key;
@@ -2030,10 +2071,14 @@ function render() {
     const tab = ([k, l, ic]) => `<button class="tab${ui.tab === k ? " on" : ""}" data-act="tab" data-to="${k}" aria-current="${ui.tab === k ? "page" : "false"}"><span class="pill">${ic}</span>${l}</button>`;
     nav.innerHTML = ui.stack.length ? "" : `<nav class="tabbar" aria-label="Sections"><div>${TABS.slice(0, 2).map(tab).join("")}<span class="mid">${midHtml()}</span>${TABS.slice(2).map(tab).join("")}</div></nav>`;
   }
-  layer.innerHTML = viewLayer();
+  const lay = viewLayer(); if (lay || layer.firstChild) layer.innerHTML = lay;
   paintTrees();
   ui.justDone = null;
-  if (ui.celebrate) startConfetti();
+  if (ui.celebrate) {
+    const c = ui.celebrate, first = !c.t0; c.t0 = c.t0 || performance.now();
+    paintEnso(document.getElementById("cel-enso"), c.cols && c.cols.length ? c.cols : ["#FFFFFF"], c.t0);
+    if (first) startConfetti();
+  }
 }
 
 /* ---------- Focus timer ---------- */
@@ -2076,18 +2121,51 @@ function startConfetti() {
   })(t0);
 }
 let celebTimer = null;
-function celebrate(h, n, l) { ui.celebrate = { h, n, l }; render(); clearTimeout(celebTimer); celebTimer = setTimeout(() => { ui.celebrate = null; render(); }, 4600); }
+let celebNext = null;
+/** Shows a celebration; a second one (a milestone that also finished the day) waits for the first. */
+function celebrate(h, n, l, cols) {
+  const c = { h, n, l, cols };
+  if (ui.celebrate) { celebNext = c; return; }
+  ui.celebrate = c; render(); clearTimeout(celebTimer); celebTimer = setTimeout(closeCelebration, 4600);
+}
+function closeCelebration() {
+  clearTimeout(celebTimer); ui.celebrate = null;
+  const c = celebNext; celebNext = null;
+  if (c) celebrate(c.h, c.n, c.l, c.cols); else render();
+}
+const DAY_DONE = ["Every circle closed. Rest well.", "You kept every promise you made for today.", "One full day. That's how a year is built.", "Nothing left to do but enjoy the evening.", "Small steps, all of them taken."];
+/** True only the first time each day, so undoing and redoing doesn't repeat it. */
+function firstToday(key, t) {
+  const k = `enso-${key}-${SYNC.user ? SYNC.user.uid || "u" : "local"}`;
+  try { if (localStorage.getItem(k) === String(t)) return false; localStorage.setItem(k, t); } catch { if (ui[k] === t) return false; ui[k] = t; }
+  return true;
+}
+const lighten = c => "#" + [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16); return Math.round(v + (255 - v) * .3).toString(16).padStart(2, "0"); }).join("");
+/** Once a day: every habit planned for today is done. The ensō is painted in those habits' colours. */
+function dayDone(day) {
+  const t = todayEpoch(); if (day !== t) return;
+  const p = data.habits.filter(h => h.graduatedDay == null && S.scheduled(h, t));
+  if (!p.length || p.some(h => !S.done(h, t)) || !firstToday("day", t)) return;
+  setTimeout(() => celebrate("Today is complete", p.length === 1 ? p[0].name : `All ${p.length} habits done`, DAY_DONE[t % DAY_DONE.length], [...new Set(p.map(h => lighten(color(h.colorIndex))))]), 900);
+}
+/** Once a day: every task planned for today is done. */
+function tasksDone() {
+  const t = todayEpoch(), p = P.tasksFor(data, t);
+  if (!p.length || p.some(x => !x.done) || !firstToday("tasks", t)) return;
+  setTimeout(() => celebrate("Tasks finished", p.length === 1 ? p[0].title : `All ${p.length} of today's tasks`, "What mattered today is done. The rest of the day is yours."), 500);
+}
 
 /* ===================== Actions ===================== */
-function afterLog(h, before) {
+function afterLog(h, before, day) {
   const n = S.total(h);
+  if (n > before) setTimeout(() => dayDone(day));
   if (n > before && CFG.milestones.includes(n)) setTimeout(() => celebrate(n === 1 ? "First check-in" : `${n} days`, h.name, milestoneLine(n)), 900);
 }
 function setLog(h, day, lvl) {
   const before = S.total(h);
   if (lvl > 0) h.log[day] = lvl; else delete h.log[day];
   if (h.subtasks.length) { if (lvl > 0) h.subLog[day] = h.subtasks.map(s => s.id); else delete h.subLog[day]; }
-  save(); afterLog(h, before);
+  save(); afterLog(h, before, day);
 }
 function toggleStep(h, day, sid) {
   const before = S.total(h), valid = h.subtasks.map(s => s.id);
@@ -2096,7 +2174,7 @@ function toggleStep(h, day, sid) {
   if (cur.length) h.subLog[day] = cur; else delete h.subLog[day];
   const all = valid.length && valid.every(x => cur.includes(x)), lvl = S.level(h, day);
   if (all) h.log[day] = Math.max(lvl, 1); else delete h.log[day];
-  save(); afterLog(h, before);
+  save(); afterLog(h, before, day);
   return all && !lvl;
 }
 function openModal(m) { ui.modal = m; render(); }
@@ -2134,11 +2212,11 @@ document.addEventListener("click", e => {
     case "tstep": { const x = data.tasks.find(y => y.id === el.dataset.t); const st = x && (x.steps || []).find(y => y.id === el.dataset.s); if (!st) break;
       st.done = !st.done; const all = x.steps.every(y => y.done);
       if (all && !x.done) { x.done = true; buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); toast(`All steps done: "${x.title}" is finished`); } else if (!all && x.done) x.done = false;
-      save(); render(); break; }
+      save(); render(); if (x.done) tasksDone(); break; }
     case "tstep-draft": { const st = (ui.tdraft.steps || []).find(y => y.id === el.dataset.s); if (st) { st.done = !st.done; render(); } break; }
     case "tstep-del": ui.tdraft.steps = (ui.tdraft.steps || []).filter(y => y.id !== el.dataset.s); render(); break;
     case "tstep-add": { const i = document.getElementById("tk-step"), v = i && i.value.trim(); if (!v) break; ui.tdraft.steps = (ui.tdraft.steps || []).concat([{ id: uid(), title: v.slice(0, 80), done: false }]); render(); setTimeout(() => { const n = document.getElementById("tk-step"); if (n) n.focus(); }); break; }
-    case "task-toggle": { const x = data.tasks.find(y => y.id === el.dataset.t); if (!x) break; x.done = !x.done; if (x.done) { (x.steps || []).forEach(st => st.done = true); buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); } save(); render(); break; }
+    case "task-toggle": { const x = data.tasks.find(y => y.id === el.dataset.t); if (!x) break; x.done = !x.done; if (x.done) { (x.steps || []).forEach(st => st.done = true); buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); } save(); render(); if (x.done) tasksDone(); break; }
     case "task-focus": ui.focusLen = null; push({ r: "focus", id: el.dataset.t }); break;
     case "task-move": { const x = data.tasks.find(y => y.id === el.dataset.t); if (x) { x.day = +el.dataset.d; x.done = false; x.letGo = false; save(); render(); } break; }
     case "task-letgo": { const x = data.tasks.find(y => y.id === el.dataset.t); if (x) { x.letGo = true; save(); render(); } break; }
@@ -2151,7 +2229,7 @@ document.addEventListener("click", e => {
     case "focus-start": { if (data.focus) stopFocus(); const m = ui.focusLen || data.settings.focusMinutes; data.focus = { taskId: route().id, startMillis: Date.now(), minutes: m }; data.settings.focusMinutes = m; ui.breakEnd = 0; save(); render(); tick(); break; }
     case "focus-stop": stopFocus(); render(); break;
     case "break-skip": ui.breakEnd = 0; render(); break;
-    case "focus-done": { const x = data.tasks.find(y => y.id === route().id); if (x && !x.done) { if (data.focus && data.focus.taskId === x.id) stopFocus(); x.done = true; buzz(); save(); } ui.breakEnd = 0; pop(); break; }
+    case "focus-done": { const x = data.tasks.find(y => y.id === route().id); if (x && !x.done) { if (data.focus && data.focus.taskId === x.id) stopFocus(); x.done = true; buzz(); save(); } ui.breakEnd = 0; pop(); if (x && x.done) tasksDone(); break; }
     case "close-day": {
       const t2 = todayEpoch(), w = (ui.win || "").trim();
       data.wins = data.wins.filter(x => x.day !== t2); if (w) data.wins.unshift({ day: t2, text: w });
@@ -2225,7 +2303,7 @@ document.addEventListener("click", e => {
     } }); break; }
     case "mok": { const r = ui.modal && ui.modal.run; if (r) r(); ui.modal = null; render(); break; }
     case "mclose": ui.modal = null; render(); break;
-    case "cclose": clearTimeout(celebTimer); ui.celebrate = null; render(); break;
+    case "cclose": closeCelebration(); break;
     case "rsave": {
       const v = k => document.getElementById(k).value.trim();
       data.reviews = [{ day: t, worked: v("rv-w"), blocked: v("rv-b"), change: v("rv-c") }].concat(data.reviews).slice(0, 104);
@@ -2264,7 +2342,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target && e.target.id === "gf-cand") { e.preventDefault(); const b = document.querySelector('[data-act="gf-add"]'); if (b) b.click(); return; }
   if (e.key === "Enter" && e.target && e.target.id === "tk-step") { e.preventDefault(); const b = document.querySelector('[data-act="tstep-add"]'); if (b) b.click(); return; }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches('.habit[role="button"]')) { e.preventDefault(); e.target.click(); }
-  if (e.key === "Escape" && (ui.modal || ui.celebrate)) { ui.modal = null; ui.celebrate = null; render(); }
+  if (e.key === "Escape" && (ui.modal || ui.celebrate)) { ui.modal = null; if (ui.celebrate) closeCelebration(); else render(); }
 });
 document.addEventListener("input", e => {
   const el = e.target;
