@@ -2133,32 +2133,10 @@ function closeCelebration() {
   const c = celebNext; celebNext = null;
   if (c) celebrate(c.h, c.n, c.l, c.cols); else render();
 }
-const DAY_DONE = ["Every circle closed. Rest well.", "You kept every promise you made for today.", "One full day. That's how a year is built.", "Nothing left to do but enjoy the evening.", "Small steps, all of them taken."];
-/** True only the first time each day, so undoing and redoing doesn't repeat it. */
-function firstToday(key, t) {
-  const k = `enso-${key}-${SYNC.user ? SYNC.user.uid || "u" : "local"}`;
-  try { if (localStorage.getItem(k) === String(t)) return false; localStorage.setItem(k, t); } catch { if (ui[k] === t) return false; ui[k] = t; }
-  return true;
-}
-const lighten = c => "#" + [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16); return Math.round(v + (255 - v) * .3).toString(16).padStart(2, "0"); }).join("");
-/** Once a day: every habit planned for today is done. The ensō is painted in those habits' colours. */
-function dayDone(day) {
-  const t = todayEpoch(); if (day !== t) return;
-  const p = data.habits.filter(h => h.graduatedDay == null && S.scheduled(h, t));
-  if (!p.length || p.some(h => !S.done(h, t)) || !firstToday("day", t)) return;
-  setTimeout(() => celebrate("Today is complete", p.length === 1 ? p[0].name : `All ${p.length} habits done`, DAY_DONE[t % DAY_DONE.length], [...new Set(p.map(h => lighten(color(h.colorIndex))))]), 900);
-}
-/** Once a day: every task planned for today is done. */
-function tasksDone() {
-  const t = todayEpoch(), p = P.tasksFor(data, t);
-  if (!p.length || p.some(x => !x.done) || !firstToday("tasks", t)) return;
-  setTimeout(() => celebrate("Tasks finished", p.length === 1 ? p[0].title : `All ${p.length} of today's tasks`, "What mattered today is done. The rest of the day is yours."), 500);
-}
 
 /* ===================== Actions ===================== */
 function afterLog(h, before, day) {
   const n = S.total(h);
-  if (n > before) setTimeout(() => dayDone(day));
   if (n > before && CFG.milestones.includes(n)) setTimeout(() => celebrate(n === 1 ? "First check-in" : `${n} days`, h.name, milestoneLine(n)), 900);
 }
 function setLog(h, day, lvl) {
@@ -2212,11 +2190,11 @@ document.addEventListener("click", e => {
     case "tstep": { const x = data.tasks.find(y => y.id === el.dataset.t); const st = x && (x.steps || []).find(y => y.id === el.dataset.s); if (!st) break;
       st.done = !st.done; const all = x.steps.every(y => y.done);
       if (all && !x.done) { x.done = true; buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); toast(`All steps done: "${x.title}" is finished`); } else if (!all && x.done) x.done = false;
-      save(); render(); if (x.done) tasksDone(); break; }
+      save(); render(); break; }
     case "tstep-draft": { const st = (ui.tdraft.steps || []).find(y => y.id === el.dataset.s); if (st) { st.done = !st.done; render(); } break; }
     case "tstep-del": ui.tdraft.steps = (ui.tdraft.steps || []).filter(y => y.id !== el.dataset.s); render(); break;
     case "tstep-add": { const i = document.getElementById("tk-step"), v = i && i.value.trim(); if (!v) break; ui.tdraft.steps = (ui.tdraft.steps || []).concat([{ id: uid(), title: v.slice(0, 80), done: false }]); render(); setTimeout(() => { const n = document.getElementById("tk-step"); if (n) n.focus(); }); break; }
-    case "task-toggle": { const x = data.tasks.find(y => y.id === el.dataset.t); if (!x) break; x.done = !x.done; if (x.done) { (x.steps || []).forEach(st => st.done = true); buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); } save(); render(); if (x.done) tasksDone(); break; }
+    case "task-toggle": { const x = data.tasks.find(y => y.id === el.dataset.t); if (!x) break; x.done = !x.done; if (x.done) { (x.steps || []).forEach(st => st.done = true); buzz(); if (data.focus && data.focus.taskId === x.id) stopFocus(); } save(); render(); break; }
     case "task-focus": ui.focusLen = null; push({ r: "focus", id: el.dataset.t }); break;
     case "task-move": { const x = data.tasks.find(y => y.id === el.dataset.t); if (x) { x.day = +el.dataset.d; x.done = false; x.letGo = false; save(); render(); } break; }
     case "task-letgo": { const x = data.tasks.find(y => y.id === el.dataset.t); if (x) { x.letGo = true; save(); render(); } break; }
@@ -2229,7 +2207,7 @@ document.addEventListener("click", e => {
     case "focus-start": { if (data.focus) stopFocus(); const m = ui.focusLen || data.settings.focusMinutes; data.focus = { taskId: route().id, startMillis: Date.now(), minutes: m }; data.settings.focusMinutes = m; ui.breakEnd = 0; save(); render(); tick(); break; }
     case "focus-stop": stopFocus(); render(); break;
     case "break-skip": ui.breakEnd = 0; render(); break;
-    case "focus-done": { const x = data.tasks.find(y => y.id === route().id); if (x && !x.done) { if (data.focus && data.focus.taskId === x.id) stopFocus(); x.done = true; buzz(); save(); } ui.breakEnd = 0; pop(); if (x && x.done) tasksDone(); break; }
+    case "focus-done": { const x = data.tasks.find(y => y.id === route().id); if (x && !x.done) { if (data.focus && data.focus.taskId === x.id) stopFocus(); x.done = true; buzz(); save(); } ui.breakEnd = 0; pop(); break; }
     case "close-day": {
       const t2 = todayEpoch(), w = (ui.win || "").trim();
       data.wins = data.wins.filter(x => x.day !== t2); if (w) data.wins.unshift({ day: t2, text: w });
